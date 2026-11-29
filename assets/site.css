@@ -315,6 +315,21 @@ body{padding-bottom:72px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 
+.varnav{margin-top:28px;border-top:1px solid var(--line);padding-top:18px;display:grid;gap:8px;font-size:14px}
+.varnav h2{font-size:16px}.varnav b{display:block;font-size:14px}
+.varnav a{color:var(--ink);text-decoration:none}.varnav a:hover{color:var(--redt);text-decoration:underline}.varnav small{color:var(--mut)}
+.tscroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.seltab{width:100%;border-collapse:collapse;font-size:15px;min-width:720px}
+.seltab th,.seltab td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
+.seltab thead th{background:var(--alt);font-size:13px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut)}
+.seltab tbody th{font-weight:600;width:26%}
+.seltab tr:last-child>*{border-bottom:0}
+.answer{background:var(--alt);border-left:4px solid var(--red);border-radius:0 12px 12px 0;padding:16px 18px;margin-bottom:24px}
+.answer b{display:block;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin-bottom:4px}
+.answer p{margin:0;font-size:17px}
+.byline{font-size:14px!important;margin-top:10px!important}
+.srcl{font-size:13px;white-space:nowrap}
+
 /* araçlar */
 .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;counter-reset:s}
 .steps li{padding:18px 18px 0 0;border-top:3px solid var(--line);counter-increment:s}
