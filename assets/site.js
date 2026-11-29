@@ -1,6 +1,6 @@
 {
 const $=id=>document.getElementById(id);
-const PHONE='905550000000',MAIL='info@koseisguvenligi.com',KEY='koseSepet';
+const PHONE='905422371283',MAIL='info@koseisguvenligi.com',KEY='koseSepet';
 let cart=[];try{cart=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){cart=[]}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(cart))}catch(e){}};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
