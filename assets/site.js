@@ -18,9 +18,10 @@ const render=()=>{
  const n=cart.reduce((s,i)=>s+i.q,0);
  document.querySelectorAll('[data-cnt]').forEach(e=>e.textContent=cart.length);
  const cb=$('cartBtn');if(cb)cb.setAttribute('aria-label',`Teklif sepeti, ${cart.length} kalem`);
- $('items').innerHTML=cart.length?cart.map((i,k)=>`<div class="it"><img src="${esc(i.img)}" alt="" width="56" height="56"><div><b>${esc(i.name)}</b><small>${esc(i.code)}</small>${i.note?`<small>${esc(i.note)}</small>`:''}</div><div class="qty"><button type="button" data-d="${k}" aria-label="${esc(i.code)} adedini azalt">−</button><input type="number" inputmode="numeric" min="1" value="${i.q}" data-k="${k}" aria-label="${esc(i.code)} adet"><button type="button" data-i="${k}" aria-label="${esc(i.code)} adedini artır">+</button></div><button class="rm" type="button" data-r="${k}">Kaldır</button></div>`).join('')+`<p class="tot">${cart.length} kalem, toplam ${n} adet</p>`
+ const IT=$('items');if(!IT){save();return}
+ IT.innerHTML=cart.length?cart.map((i,k)=>`<div class="it"><img src="${esc(i.img)}" alt="" width="56" height="56"><div><b>${esc(i.name)}</b><small>${esc(i.code)}</small>${i.note?`<small>${esc(i.note)}</small>`:''}</div><div class="qty"><button type="button" data-d="${k}" aria-label="${esc(i.code)} adedini azalt">−</button><input type="number" inputmode="numeric" min="1" value="${i.q}" data-k="${k}" aria-label="${esc(i.code)} adet"><button type="button" data-i="${k}" aria-label="${esc(i.code)} adedini artır">+</button></div><button class="rm" type="button" data-r="${k}">Kaldır</button></div>`).join('')+`<p class="tot">${cart.length} kalem, toplam ${n} adet</p>`
   :`<p class="de">Sepetiniz boş. Ürünlerdeki <b>Teklife ekle</b> düğmesiyle ekleyin.</p><p style="text-align:center"><a class="lnk" href="/katalog/">Kataloğa git →</a></p>`;
- $('dRest').hidden=!cart.length;
+ if($('dRest'))$('dRest').hidden=!cart.length;
  document.querySelectorAll('.add').forEach(b=>{if(b.dataset.qty)return;const on=cart.some(i=>same(i,b.dataset.code,''));b.classList.toggle('in',on);b.textContent=on?'Sepette ✓':'Teklife ekle'});
  save();
 };
