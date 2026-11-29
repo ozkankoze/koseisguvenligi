@@ -340,6 +340,65 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 @media(max-width:1100px){nav{display:none}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.cats{grid-template-columns:repeat(5,minmax(0,1fr))}.colors{grid-template-columns:repeat(4,minmax(0,1fr))}.steps{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:24px}.why{grid-template-columns:repeat(2,minmax(0,1fr))}footer .wrap.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.hero .head,.calc,.guide,.faq,.contact .wrap{grid-template-columns:minmax(0,1fr)}.cats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.media{aspect-ratio:16/8}.hero{--ov:80px}.mos{grid-template-columns:repeat(3,minmax(0,1fr))}.mos img:nth-child(n+4){display:none}}
 @media(max-width:600px){.top .hide{display:none}.cartbtn span.t{display:none}.steps{grid-template-columns:minmax(0,1fr)}.steps li{border-top:0;border-left:3px solid var(--line);padding:0 0 0 16px}.steps li:nth-child(-n+5){border-left-color:var(--red)}.why{grid-template-columns:minmax(0,1fr)}footer .wrap.cols{grid-template-columns:minmax(0,1fr)}.pb h3{font-size:15px}.colors{grid-template-columns:repeat(2,minmax(0,1fr))}.media{aspect-ratio:3/2}.hero{--ov:56px}.f .two,.df .row{grid-template-columns:minmax(0,1fr)}.tools{top:72px}}
+
+html{overflow-x:hidden}
+.mnav{display:none}
+.mopen{display:none}
+@media(max-width:1100px){
+.mnav{display:grid;place-items:center;width:46px;height:46px;border:1.5px solid rgb(255 255 255/.7);border-radius:8px;background:transparent;color:#fff;cursor:pointer;margin-left:auto;flex:none}
+header .tmenu{margin-left:8px}
+#mainnav.open{display:flex;position:absolute;left:0;right:0;top:100%;flex-direction:column;background:var(--deep);padding:6px max(5vw,16px) 14px;margin:0;box-shadow:0 14px 28px rgb(0 0 0/.25);z-index:45}
+#mainnav.open a{color:#fff;font-size:17px;padding:14px 4px;border-bottom:1px solid rgb(255 255 255/.16);border-radius:0}
+#mainnav.open a:last-child{border-bottom:0}
+}
+@media(max-width:700px){
+.band{padding-block:36px}
+.mcol .mopen{display:flex;width:100%;margin-top:4px}
+.mcol:not(.on)>.wrap>:not(.sec-h):not(.mopen){display:none}
+.mcol:not(.on) .sec-h{margin-bottom:14px}
+.mcol.on .mopen{display:none}
+.tools{position:static}
+.cats{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;background:none;border:0;border-radius:0;padding-bottom:6px}
+.cc{flex:0 0 46%;scroll-snap-align:start;border:1px solid var(--line);border-radius:10px}
+.cd{display:none}
+.tcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tc{grid-template-columns:1fr;padding:10px;gap:6px}
+.tc img{width:44px;height:44px}
+.tc small{display:none}
+.tc b{font-size:14px}
+footer.band{padding-block:28px 96px}
+footer .wrap.cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px}
+footer .wrap.cols>div:first-child{grid-column:1/-1}
+footer .wrap.cols>div:first-child p{display:none}
+footer .wrap.cols>div:last-child{grid-column:1/-1}
+footer .wrap.cols>div:last-child ul{display:flex;flex-wrap:wrap;gap:6px 16px}
+footer ul{gap:4px}
+footer{font-size:14px}
+footer h3{margin-bottom:8px}
+.legal{margin-top:18px;padding-top:14px;font-size:13px}
+.steps li p{font-size:14px}
+}
+
+.dd{position:relative}
+.ddb{display:flex;align-items:center;gap:6px;background:none;border:0;font:500 15px Inter,sans-serif;color:#ffe1e3;padding:9px 12px;border-radius:6px;cursor:pointer}
+.ddb:hover,.dd.open .ddb{color:#fff;background:rgb(255 255 255/.14)}
+.dd.open .ddb svg{transform:rotate(180deg)}
+.ddm{display:none;position:absolute;left:0;top:100%;width:600px;background:#fff;border-radius:12px;box-shadow:0 16px 36px rgb(0 0 0/.22);padding:10px;grid-template-columns:1fr 1fr;gap:2px;z-index:50;margin-top:6px}
+.dd.open .ddm{display:grid}
+.ddm a{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;padding:8px;border-radius:8px;color:#18181a;text-decoration:none;font-size:14px;font-weight:500;line-height:1.3}
+.ddm a:hover{background:#fdf0f0;color:#18181a}
+.ddm img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:6px}
+.ddm a.all{grid-column:1/-1;display:block;text-align:center;background:var(--red);color:#fff;font-weight:600;margin-top:6px;padding:12px}
+.ddm a.all:hover{background:var(--redh);color:#fff}
+@media(min-width:1101px){.dd:hover .ddm,.dd:focus-within .ddm{display:grid}.dd::after{content:"";position:absolute;left:0;right:0;top:100%;height:8px}}
+@media(max-width:1100px){
+#mainnav.open .dd{border-bottom:1px solid rgb(255 255 255/.16)}
+#mainnav.open .ddb{width:100%;justify-content:space-between;color:#fff;font-size:17px;padding:14px 4px;border-radius:0;background:none}
+#mainnav.open .ddm{position:static;width:auto;background:none;box-shadow:none;padding:0 0 10px;margin:0;grid-template-columns:1fr}
+#mainnav.open .ddm a{color:#fff;font-size:15px;padding:9px 4px 9px 12px;border-bottom:0;grid-template-columns:1fr}
+#mainnav.open .ddm img{display:none}
+#mainnav.open .ddm a.all{background:#fff;color:#a30b16;text-align:left;margin:6px 0 0 12px;padding:10px 12px;border-radius:8px;display:inline-block}
+}
 </style>
 </head>
 <body>
@@ -347,7 +406,8 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 <div class="top"><div class="wrap"><span><b>Köse İş Güvenliği</b><span class="hide"> · Kilitleme ve etiketleme ekipmanları</span> · <a href="tel:+905422371283">0542 237 12 83</a></span><span class="hide"><a href="mailto:info@koseisguvenligi.com">info@koseisguvenligi.com</a> · Türkiye geneli kargo · Kurumsal fatura</span></div></div>
 <header><div class="wrap">
 <a class="logo" href="#" aria-label="Köse İş Güvenliği anasayfa"><img src="img/kose-is-guvenligi-beyaz.svg" alt="Köse İş Güvenliği" width="190" height="52"></a>
-<nav aria-label="Ana menü"><a href="#kategoriler">Kategoriler</a><a href="#katalog">Ürünler</a><a href="#rehber">EKED Rehberi</a><a href="#sss">SSS</a><a href="#iletisim">İletişim</a></nav>
+<button class="mnav" type="button" id="mnavBtn" aria-expanded="false" aria-controls="mainnav" aria-label="Menüyü aç"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<nav aria-label="Ana menü" id="mainnav"><div class="dd"><button class="ddb" type="button" aria-expanded="false" aria-haspopup="true">Ürünler<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><div class="ddm"><a href="emniyet-asma-kilitler/"><img src="urunler/bd-g11-red.webp" alt="" width="44" height="44" loading="lazy">Emniyet Asma Kilitler</a><a href="salter-kilitleme-ekipmanlari/"><img src="urunler/bd-d05-1-red.webp" alt="" width="44" height="44" loading="lazy">Şalter Kilitleme Ekipmanları</a><a href="vana-kilitleme-ekipmanlari/"><img src="urunler/bd-f01.webp" alt="" width="44" height="44" loading="lazy">Vana Kilitleme Ekipmanları</a><a href="kablo-kilitleme-ekipmanlari/"><img src="urunler/bd-l01.webp" alt="" width="44" height="44" loading="lazy">Kablo Kilitleme Ekipmanları</a><a href="coklandiricilar/"><img src="urunler/bd-k01.webp" alt="" width="44" height="44" loading="lazy">Çoklandırıcılar</a><a href="pnomatik-baglanti-kilitleme-ekipmanlari/"><img src="urunler/bd-d31.webp" alt="" width="44" height="44" loading="lazy">Pnömatik Bağlantı Kilitleme Ekipmanları</a><a href="eked-uyari-etiketleri/"><img src="urunler/bd-lt07.webp" alt="" width="44" height="44" loading="lazy">EKED Uyarı Etiketleri</a><a href="eked-istasyon-modelleri/"><img src="urunler/bd-b103.webp" alt="" width="44" height="44" loading="lazy">EKED İstasyon Modelleri</a><a href="grup-kilitleme-kutulari-ve-eked-cantalari/"><img src="urunler/bd-x04.webp" alt="" width="44" height="44" loading="lazy">Grup Kilitleme Kutuları ve EKED Çantaları</a><a href="eked-setleri/"><img src="urunler/bd-pr-u07.webp" alt="" width="44" height="44" loading="lazy">EKED Setleri</a><a class="all" href="#katalog">Tüm ürünleri gör</a></div></div><a href="rehber/">EKED Rehberi</a><a href="hakkimizda/">Hakkımızda</a><a href="#sss">SSS</a><a href="iletisim/">İletişim</a></nav>
 <div class="tmenu" id="tmenu"><button type="button" class="tbtn" id="tbtn" aria-expanded="false" aria-controls="tlist"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>Ücretsiz Araçlar</span></button>
 <div class="tlist" id="tlist" hidden><a href="#urun-secici"><b>Ürün seçici</b><small>Doğru kilitleme cihazını bulun</small></a><a href="#kilit-tasarla"><b>Kilit tasarlayıcı</b><small>Lazer kazımalı, numaralı kilit</small></a><a href="#prosedur-olustur"><b>Prosedür oluşturucu</b><small>Yazdırılabilir EKED prosedürü</small></a><a href="#tesis"><b>Tesis şeması</b><small>Hangi noktaya hangi ürün</small></a><a href="#hesapla"><b>İhtiyaç hesaplayıcı</b><small>Kaç kilit lazım?</small></a></div></div>
 <button class="cartbtn" type="button" id="cartBtn" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5h11l-1.5 9h-11z"/><path d="M3 3h3l2.5 14H19"/><circle cx="10" cy="20.5" r="1.3"/><circle cx="17" cy="20.5" r="1.3"/></svg><span class="t">Teklif sepeti</span><span class="cnt" id="cartCnt">0</span></button>
@@ -614,7 +674,7 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 <div class="more"><button class="btn ln" type="button" id="moreBtn">Daha fazla ürün göster</button></div>
 </div></section>
 
-<section class="band" id="urun-secici" aria-labelledby="h-us"><div class="wrap">
+<section class="band mcol" id="urun-secici" aria-labelledby="h-us"><div class="wrap">
 <div class="sec-h"><h2 id="h-us">Hangi ürün size uygun?</h2><p>Üç soruyu cevaplayın; kilitlemek istediğiniz nokta için doğru ürünü, kilidini ve çoklandırıcısını önerelim.</p></div>
 <div class="wiz">
 <div class="wq">
@@ -626,7 +686,7 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 </div>
 </div></section>
 
-<section class="band alt" id="kilit-tasarla" aria-labelledby="h-kd"><div class="wrap">
+<section class="band alt mcol" id="kilit-tasarla" aria-labelledby="h-kd"><div class="wrap">
 <div class="sec-h"><h2 id="h-kd">Kilidinizi tasarlayın</h2><p>Renk ve çeneyi seçin, gövdenin üstüne lazerle kazınacak yazıyı girin. Çoklu alımlarda alt gövdeye sıra numarası da kazınır.</p></div>
 <div class="des">
 <div class="dprev"><div class="lockv" id="lockv"><img id="limg" src="urunler/bd-g11-red.webp" alt="Kişiye özel emniyet asma kilidi önizlemesi" width="480" height="480"><span class="eng" id="leng"></span><span class="eng" id="lnum"></span></div>
@@ -643,10 +703,8 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 </div>
 </div></section>
 
-<section class="band" id="hesapla" aria-labelledby="h-hs"><div class="wrap calc">
+<section class="band mcol" id="hesapla" aria-labelledby="h-hs"><div class="wrap"><div class="sec-h"><h2 id="h-hs">İşletmenize kaç kilit lazım?</h2><p>Çalışan ve izolasyon noktası sayısını girin; başlangıç listesi gerçek ürünlerle çıksın, tek tıkla teklif sepetine eklensin.</p></div><div class="calc">
 <div>
-<h2 id="h-hs">İşletmenize kaç kilit lazım?</h2>
-<p style="color:var(--mut);font-size:17px;margin-top:14px">Çalışan ve izolasyon noktası sayısını girin; başlangıç listesi gerçek ürünlerle çıksın, tek tıkla teklif sepetine eklensin.</p>
 <div class="fld"><label for="w">Bakımda çalışan kişi</label><div class="rng"><input id="w" type="range" min="1" max="60" value="8"><output id="wo" for="w">8</output></div></div>
 <div class="fld"><label for="p">Enerji izolasyon noktası</label><div class="rng"><input id="p" type="range" min="1" max="80" value="12"><output id="po" for="p">12</output></div></div>
 <div class="fld"><label for="e">Ağırlıklı enerji türü</label><select id="e"><option value=".8">Elektrik (pano, şalter, sigorta)</option><option value=".2">Akışkan (vana, boru hattı)</option><option value=".5" selected>Karışık tesis</option></select></div>
@@ -655,9 +713,9 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 <table><tbody id="rb"></tbody></table>
 <div class="rf"><p>Yaklaşık başlangıç listesidir; kesin liste saha keşfiyle çıkarılır.</p><button class="btn red" type="button" id="calcAdd">Listeyi sepete ekle</button></div>
 </div>
-</div></section>
+</div></div></section>
 
-<section class="band alt" id="prosedur-olustur" aria-labelledby="h-po"><div class="wrap">
+<section class="band alt mcol" id="prosedur-olustur" aria-labelledby="h-po"><div class="wrap">
 <div class="sec-h"><h2 id="h-po">LOTO prosedürünüzü oluşturun</h2><p>Makineyi ve enerji kaynaklarını girin; logonuzla, adım adım, yazdırılabilir EKED prosedürü hazır olsun. Gereken ürünler otomatik listelenir.</p></div>
 <div class="pg">
 <div class="pform">
@@ -706,25 +764,6 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 </div>
 </div></section>
 
-<section class="band" id="rehber" aria-labelledby="h-rh"><div class="wrap guide">
-<article>
-<h2 id="h-rh">EKED nedir, neden zorunludur?</h2>
-<p>EKED, <strong>Enerji Kesme, Etiketleme ve Denetleme</strong> sözcüklerinin kısaltmasıdır; uluslararası literatürde <strong>LOTO (Lockout/Tagout)</strong> olarak geçer. Bakım, onarım, temizlik veya ayar sırasında makinenin beklenmedik şekilde çalışmasını ya da depolanmış enerjinin açığa çıkmasını önler.</p>
-<p>Uygulamanın özü basittir: makineye müdahale eden her kişi, enerji izolasyon noktasına kendi <strong>emniyet asma kilidini</strong> takar ve üzerine adının yazılı olduğu <strong>EKED uyarı etiketini</strong> asar. Anahtar yalnızca kendisindedir; o kişi işini bitirip kilidini sökmeden makine çalıştırılamaz.</p>
-<h3>Yasal dayanak</h3>
-<p>Türkiye'de 6331 sayılı İş Sağlığı ve Güvenliği Kanunu ve İş Ekipmanlarının Kullanımında Sağlık ve Güvenlik Şartları Yönetmeliği, bakım öncesinde ekipmanın enerjisinin kesilmesini ve yeniden çalıştırılmaya karşı güvenceye alınmasını işverenin yükümlülüğü sayar. ABD'de OSHA 29 CFR 1910.147, Avrupa'da EN ISO 14118 temel başvuru kaynaklarıdır.</p>
-<h3>Hangi ekipmanlar gerekir?</h3>
-<p>Elektrik için <strong>şalter ve sigorta kilitleri</strong>; akışkan hatları için küresel, kelebek ve sürgülü <strong>vana kilitleme</strong> cihazları; birden fazla noktayı tek kilitle bağlamak için <strong>kablo kilitleme</strong>; aynı noktada birden çok çalışan için <strong>çoklandırıcı</strong> ve büyük duruşlarda <strong>grup kilitleme kutusu</strong>. Hepsi bir <strong>LOTO istasyonunda</strong> düzenli durur, eksik olan hemen görülür.</p>
-</article>
-<aside aria-label="Rehber yazıları">
-<h3 style="font-size:20px">Rehber yazıları</h3>
-<a class="post" href="rehber/loto-proseduru/"><img src="urunler/bd-b103.webp" alt="" width="88" height="88" loading="lazy"><span><small>Prosedür</small><b>LOTO prosedürü nedir, nasıl yazılır?</b></span></a>
-<a class="post" href="rehber/eked-nedir/"><img src="urunler/bd-g21-red.webp" alt="" width="88" height="88" loading="lazy"><span><small>Temel bilgi</small><b>EKED nedir? Açılımı ve uygulanışı</b></span></a>
-<a class="post" href="rehber/loto-sistemi/"><img src="urunler/bd-lk077.webp" alt="" width="88" height="88" loading="lazy"><span><small>Kurulum</small><b>LOTO sistemi nasıl kurulur?</b></span></a>
-<a class="post" href="rehber/loto-nedir/"><img src="urunler/bd-f22.webp" alt="" width="88" height="88" loading="lazy"><span><small>Temel bilgi</small><b>LOTO nedir, ne demek?</b></span></a>
-</aside>
-</div></section>
-
 <section class="band alt" id="sss" aria-labelledby="h-ss"><div class="wrap faq">
 <div><h2 id="h-ss">Sık sorulan sorular</h2><p style="color:var(--mut);font-size:17px;margin-top:14px">Cevabını bulamadığınız soruyu WhatsApp'tan sorun, teknik ekibimiz aynı gün dönsün.</p></div>
 <div><details open><summary>EKED nedir?</summary><p>EKED, Enerji Kesme, Etiketleme ve Denetleme sözcüklerinin kısaltmasıdır; İngilizcede LOTO (Lockout/Tagout) olarak bilinir. Bakım ve onarım öncesinde makinenin tüm enerji kaynaklarının kesilmesi, kişisel kilitle kilitlenmesi ve etiketlenmesi işlemidir.</p></details><details><summary>LOTO hangi standartlara dayanır?</summary><p>Uluslararası referans ABD&#x27;deki OSHA 29 CFR 1910.147 standardıdır. Avrupa&#x27;da EN ISO 14118 beklenmeyen yol almanın önlenmesini düzenler. Türkiye&#x27;de 6331 sayılı İş Sağlığı ve Güvenliği Kanunu ile İş Ekipmanlarının Kullanımında Sağlık ve Güvenlik Şartları Yönetmeliği bakım öncesi enerji izolasyonunu işverenin yükümlülüğü sayar.</p></details><details><summary>Emniyet asma kilidi ile normal asma kilit arasındaki fark nedir?</summary><p>Emniyet kilitleri iletken olmayan gövdelidir, her biri kendi anahtarıyla açılır, renk kodludur ve anahtar kilit açıkken çıkmaz. Böylece kilit takılı olduğu sürece anahtar sahibinin cebinde kalır.</p></details><details><summary>Plastik çene mi çelik çene mi seçmeliyim?</summary><p>Elektrik panolarında ve iletkenlik riski olan yerlerde plastik (yalıtkan) çene tercih edilir. Mekanik ekipmanda ve dayanım gereken yerlerde çelik çene uygundur. 76 mm uzun çene, kalın vana kolları ve çoklandırıcılar için kullanılır.</p></details><details><summary>Kaç kilit ve hangi set gerekir?</summary><p>Her çalışana en az bir kişisel kilit, her enerji noktasına uygun bir kilitleme cihazı ve birden fazla kişi çalışıyorsa çoklandırıcı ya da grup kilitleme kutusu gerekir. Sayfadaki ihtiyaç hesaplayıcı başlangıç listesini çıkarır; kesin liste için saha keşfi yapılır.</p></details><details><summary>Teklif sepeti nasıl çalışır?</summary><p>İhtiyacınız olan ürünleri Teklife ekle düğmesiyle sepete atın, adetleri girin ve listeyi WhatsApp veya e-posta ile gönderin. Fiyat teklifi aynı gün iletilir. Sepet tarayıcınızda saklanır, sayfadan çıksanız da kaybolmaz.</p></details><details><summary>Kilitlere yazı veya numara kazınabilir mi?</summary><p>Evet. Kilit gövdesinin üst kısmına lazerle firma adı, bölüm veya kısa bir kod; çoklu alımlarda alt gövdeye sıra numarası kazınır. Kilidin etiketi standart kalır. Farklı anahtarlı, aynı anahtarlı ve master anahtarlı sistemler kurulabilir.</p></details></div>
@@ -740,7 +779,7 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 <footer class="band"><div class="wrap cols">
 <div><a class="logo" href="#"><img src="img/kose-is-guvenligi-beyaz.svg" alt="Köse İş Güvenliği" width="200" height="55" style="height:46px"></a><p style="margin-top:14px;max-width:30em">Kilitleme ve etiketleme (EKED / LOTO) ekipmanlarında Türkiye geneli satış, saha keşfi ve eğitim.</p></div>
 <div><h3>Ürünler</h3><ul><li><a href="emniyet-asma-kilitler/">Emniyet Asma Kilitler</a></li><li><a href="salter-kilitleme-ekipmanlari/">Şalter Kilitleme</a></li><li><a href="vana-kilitleme-ekipmanlari/">Vana Kilitleme</a></li><li><a href="kablo-kilitleme-ekipmanlari/">Kablo Kilitleme</a></li><li><a href="eked-istasyon-modelleri/">EKED İstasyonları</a></li><li><a href="eked-setleri/">EKED Setleri</a></li></ul></div>
-<div><h3>Kurumsal</h3><ul><li><a href="hakkimizda/">Hakkımızda</a></li><li><a href="rehber/">Blog</a></li><li><a href="kvkk/">KVKK Aydınlatma Metni</a></li><li><a href="cerez-politikasi/">Çerez Politikası</a></li></ul></div>
+<div><h3>Kurumsal</h3><ul><li><a href="hakkimizda/">Hakkımızda</a></li><li><a href="rehber/">EKED Rehberi</a></li><li><a href="kvkk/">KVKK Aydınlatma Metni</a></li><li><a href="cerez-politikasi/">Çerez Politikası</a></li></ul></div>
 <div><h3>İletişim</h3><ul><li><a href="tel:+905422371283">0542 237 12 83</a></li><li><a href="mailto:info@koseisguvenligi.com">info@koseisguvenligi.com</a></li><li>Altınşehir Mah. Ermiş Sk. No:12, İstanbul</li><li><a href="#" data-open>Teklif sepeti</a></li></ul></div>
 </div>
 <div class="wrap legal"><span>© 2026 Köse İş Güvenliği. Tüm hakları saklıdır.</span><a href="https://www.medya333.com">Web Tasarım: Medya 333</a></div>
@@ -771,6 +810,7 @@ body{padding-bottom:70px}.wa{bottom:84px;width:50px;height:50px}.toast{bottom:84
 <script>
 {
 const $=id=>document.getElementById(id);
+const openTool=id=>{const t=document.getElementById(id);if(t&&t.classList.contains('mcol'))t.classList.add('on')};
 const PHONE='905422371283',MAIL='info@koseisguvenligi.com',KEY='koseSepet';
 let cart=[];
 try{cart=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){cart=[]}
@@ -804,16 +844,16 @@ $('copyList').addEventListener('click',async()=>{if(!cart.length){$('dNote').tex
 
 /* katalog filtresi */
 const cards=[...document.querySelectorAll('.pc')];
-let cat='all',lim=16;
+const L0=matchMedia('(max-width:700px)').matches?6:16;let cat='all',lim=L0;
 const norm=s=>s.toLocaleLowerCase('tr').replace(/[ıi̇]/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c');
 cards.forEach(c=>c.dataset.n=norm(c.dataset.k));
 const filter=()=>{const q=norm($('q').value.trim());let m=0,shown=0;
   cards.forEach(c=>{const ok=(cat==='all'||c.dataset.c===cat)&&(!q||q.split(/\s+/).every(w=>c.dataset.n.includes(w)));if(ok)m++;const vis=ok&&(m<=lim||q);c.classList.toggle('hide',!vis);if(vis)shown++});
   $('shown').textContent=`${m} ürün`;$('empty').style.display=m?'none':'block';$('moreBtn').parentElement.style.display=(!q&&m>lim)?'flex':'none';$('moreBtn').textContent=`Daha fazla göster (${m-lim} ürün daha)`};
-const setCat=c=>{cat=c;lim=16;document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.f===c));filter()};
+const setCat=c=>{cat=c;lim=L0;document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.f===c));filter()};
 $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)setCat(b.dataset.f)});
 $('q').addEventListener('input',filter);
-$('moreBtn').addEventListener('click',()=>{lim+=24;filter()});
+$('moreBtn').addEventListener('click',()=>{lim+=L0===6?12:24;filter()});
 document.querySelectorAll('[data-go]').forEach(a=>a.addEventListener('click',()=>setCat(a.dataset.go)));
 $('heroSearch').addEventListener('submit',e=>{e.preventDefault();$('q').value=$('hq').value;setCat('all');$('katalog').scrollIntoView()});
 filter();
@@ -967,10 +1007,25 @@ document.addEventListener('click',e=>{if(!e.target.closest('#tmenu'))tset(false)
 tl.addEventListener('click',()=>tset(false));
 addEventListener('keydown',e=>{if(e.key==='Escape')tset(false)});
 $('items').addEventListener('click',e=>{if(e.target.closest('[data-go2]'))close()});
-const go=id=>document.getElementById(id).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+const go=id=>{openTool(id);document.getElementById(id).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
 $('grid').addEventListener('click',e=>{const a=e.target.closest('[data-pers],[data-fit]');if(!a)return;e.preventDefault();
  if(a.dataset.pers){const m=a.dataset.pers.match(/BD-G(\d)(\d)/);if(m){ds=m[1];dc=m[2];dRender()}go('kilit-tasarla')}
  else{const c=a.dataset.fit;for(const[k,v]of Object.entries(W)){const i=v[1].findIndex(o=>o[1]===c||o[2].includes(c));if(i>-1){w1=k;w2=i;break}}wRender();go('urun-secici')}});
+
+
+/* mobil: menü ve açılır araçlar */
+const mb=$('mnavBtn'),mn=$('mainnav');
+mb.addEventListener('click',e=>{e.stopPropagation();const o=!mn.classList.contains('open');mn.classList.toggle('open',o);mb.setAttribute('aria-expanded',o)});
+mn.addEventListener('click',()=>{mn.classList.remove('open');mb.setAttribute('aria-expanded',false)});
+document.addEventListener('click',e=>{if(!e.target.closest('#mainnav,#mnavBtn')){mn.classList.remove('open');mb.setAttribute('aria-expanded',false)}});
+document.querySelectorAll('.mcol').forEach(sec=>{const h=sec.querySelector('.sec-h');const b=document.createElement('button');b.type='button';b.className='btn red mopen';b.textContent='Aracı aç';b.addEventListener('click',()=>sec.classList.add('on'));h.after(b)});
+const openFromHash=h=>{const id=(h||'').replace('#','');if(id)openTool(id)};
+document.addEventListener('click',e=>{const a=e.target.closest('a[href*="#"]');if(a)openFromHash(a.hash)},true);
+addEventListener('hashchange',()=>openFromHash(location.hash));openFromHash(location.hash);
+
+
+document.querySelectorAll('.ddb').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const d=b.parentElement,o=!d.classList.contains('open');d.classList.toggle('open',o);b.setAttribute('aria-expanded',o)}));
+document.addEventListener('click',e=>{if(!e.target.closest('.dd'))document.querySelectorAll('.dd.open').forEach(d=>{d.classList.remove('open');d.querySelector('.ddb').setAttribute('aria-expanded',false)})});
 
 /* giriş videosu: dosya varsa göster */
 const v=$('heroVid');

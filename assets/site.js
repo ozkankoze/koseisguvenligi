@@ -26,5 +26,7 @@ $('sendWa').addEventListener('click',e=>{if(!valid()){e.preventDefault();return}
 $('sendMail').addEventListener('click',e=>{if(!valid()){e.preventDefault();return}e.currentTarget.href='mailto:'+MAIL+'?subject='+encodeURIComponent('Teklif talebi - '+$('fa').value.trim())+'&body='+encodeURIComponent(msg())});
 $('copyList').addEventListener('click',async()=>{if(!cart.length){$('dNote').textContent='Sepet boş.';return}try{await navigator.clipboard.writeText(msg());$('dNote').textContent='Liste kopyalandı.'}catch(e){$('dNote').textContent='Kopyalanamadı; listeyi elle seçip kopyalayın.'}});
 const tb=$('tbtn'),tl=$('tlist');if(tb){const ts=o=>{tl.hidden=!o;tb.setAttribute('aria-expanded',o)};tb.addEventListener('click',e=>{e.stopPropagation();ts(tl.hidden)});document.addEventListener('click',e=>{if(!e.target.closest('#tmenu'))ts(false)})}
+const mb=$('mnavBtn'),mn=$('mainnav');if(mb){mb.addEventListener('click',e=>{e.stopPropagation();const o=!mn.classList.contains('open');mn.classList.toggle('open',o);mb.setAttribute('aria-expanded',o)});document.addEventListener('click',e=>{if(!e.target.closest('#mainnav,#mnavBtn'))mn.classList.remove('open')})}
+document.querySelectorAll('.ddb').forEach(x=>x.addEventListener('click',e=>{e.stopPropagation();const d=x.parentElement,o=!d.classList.contains('open');d.classList.toggle('open',o);x.setAttribute('aria-expanded',o)}));document.addEventListener('click',e=>{if(!e.target.closest('.dd'))document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open'))});
 render();
 }
