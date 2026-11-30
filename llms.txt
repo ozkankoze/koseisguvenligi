@@ -23,6 +23,13 @@
 - [Şalter ve sigorta kilidi seçim rehberi](https://www.koseisguvenligi.com/salter-kilitleme-ekipmanlari/#secim-rehberi)
 - [Vana kilidi seçim rehberi](https://www.koseisguvenligi.com/vana-kilitleme-ekipmanlari/#secim-rehberi)
 
+## Sektörler
+- [Gıda ve içecek tesisleri için EKED / LOTO ekipmanları](https://www.koseisguvenligi.com/sektorler/gida-ve-icecek/)
+- [Otomotiv ve yan sanayi için EKED / LOTO ekipmanları](https://www.koseisguvenligi.com/sektorler/otomotiv/)
+- [Enerji, trafo merkezi ve dağıtım için EKED / LOTO ekipmanları](https://www.koseisguvenligi.com/sektorler/enerji-ve-trafo/)
+- [Kimya ve petrokimya tesisleri için EKED / LOTO ekipmanları](https://www.koseisguvenligi.com/sektorler/kimya-ve-petrokimya/)
+- [Metal, döküm ve çelik tesisleri için EKED / LOTO ekipmanları](https://www.koseisguvenligi.com/sektorler/metal-ve-dokum/)
+
 ## Rehberler
 - [EKED nedir? Açılımı, amacı ve uygulanışı](https://www.koseisguvenligi.com/rehber/eked-nedir/)
 - [LOTO nedir? Lockout / Tagout ne demek](https://www.koseisguvenligi.com/rehber/loto-nedir/)
