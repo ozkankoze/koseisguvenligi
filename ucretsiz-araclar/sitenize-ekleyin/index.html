@@ -101,6 +101,7 @@
 </aside>
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="tMsg"></span><button type="button" id="tOpen">Teklif sepetini aç</button></div>
 <script src="/assets/site.js?v=a69bed5d"></script>
+<script>addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||!e.data.koseH)return;document.querySelectorAll('.embprev iframe').forEach(f=>{if(f.contentWindow===e.source)f.style.height=Math.min(e.data.koseH+4,3200)+'px'})});</script>
 <script>document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;const t=document.querySelector('#'+b.dataset.copy+' .embcode');try{await navigator.clipboard.writeText(t.value);b.textContent='Kopyalandı ✓'}catch(x){t.select();document.execCommand('copy');b.textContent='Kopyalandı ✓'}setTimeout(()=>b.textContent='Kodu kopyala',2500)});</script>
 </body>
 </html>
