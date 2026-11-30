@@ -1,0 +1,33 @@
+name: IndexNow
+on:
+  push:
+    branches: [main]
+    paths: ["sitemap.xml"]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Sitemap'teki tüm URL'leri gönder"
+        type: boolean
+        default: false
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Eski sitemap
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git show "$BEFORE:sitemap.xml" > /tmp/old.xml 2>/dev/null || echo "" > /tmp/old.xml
+          else
+            echo "" > /tmp/old.xml
+          fi
+      - name: IndexNow bildir
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.all }}" = "true" ]; then
+            python3 tools/indexnow.py /tmp/old.xml sitemap.xml --all
+          else
+            python3 tools/indexnow.py /tmp/old.xml sitemap.xml
+          fi
