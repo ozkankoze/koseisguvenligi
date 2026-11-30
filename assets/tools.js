@@ -23,7 +23,7 @@ const W={
   ['Volanlı / sürgülü vana','BD-F11 serisi',['BD-F16'],'Volanı saran kapakla vananın çevrilmesini engeller. Volan çapına göre ölçü seçilir.'],
   ['Tapa vana','BD-F41/44',[],'Tapa vanalar için kullanılan kilitleme ürünüdür.'],
   ['Kör flanş','BD-FL01/FL02/FL03',[],'Flanş cıvatalarını kapatarak açılmasını engeller. Flanş ölçüsüne göre seçilir.'],
-  ['Farklı / ulaşması zor vana','BD-F32/F32X',['BD-F33/F33X','BD-F35/F35X'],'Kablolu ve kollu evrensel sistemdir; vananın tipine ve erişimine göre uygunluğu kontrol edilir.']]],
+  ['Farklı / ulaşması zor vana','BD-F32/F32X',['BD-F33/F33X','BD-F35/F35X','BD-F31/F31S'],'Kablolu ve kollu evrensel sistemdir; vananın tipine ve erişimine göre uygunluğu kontrol edilir.']]],
  ha:['Basınçlı hava',[
   ['Hızlı bağlantı / hava hattı','BD-D31',[],'Pnömatik bağlantıyı ve fişleri kilitlemek için kullanılır. Bağlantı tipine göre kontrol edilir.']]],
  ka:['Birden çok noktayı tek kilitle',[
