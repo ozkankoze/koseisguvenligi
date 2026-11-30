@@ -447,4 +447,5 @@ legend{font-weight:600;font-size:17px;margin-bottom:10px;padding:0}
 .doc .credit{margin-top:16px;font-size:10px;color:#999;text-align:center}
 .steps li p{font-size:14px}
 .doc .dr{border:2px solid #c8101c;color:#c8101c;text-align:center;font-weight:800;letter-spacing:.04em;padding:6px;margin-top:10px;font-size:13px}
+@page{size:A4;margin:12mm}
 @media print{body *{visibility:hidden!important}#doc,#doc *{visibility:visible!important}#doc{position:absolute;left:0;top:0;width:100%;border:0;box-shadow:none;padding:0}}

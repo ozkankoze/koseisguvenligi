@@ -77,6 +77,14 @@ const famSet=(card,i)=>{const V=JSON.parse(card.dataset.v),x=V[i];if(!x)return;c
  card.querySelector('.swl b').textContent=x.col;render()};
 document.addEventListener('click',e=>{const s=e.target.closest('.fam .sws button');if(!s)return;famSet(s.closest('.fam'),+s.dataset.i)});
 window.kose={add,open,toast,famSet,render};
+/* başka sitelere gömülü araçlardan gelen liste: ?sepet= */
+(function(){const qs=new URLSearchParams(location.search),raw=qs.get('sepet');if(!raw)return;
+ let n=0;try{const j=JSON.parse(decodeURIComponent(escape(atob(raw.replace(/-/g,'+').replace(/_/g,'/')))));
+  if(Array.isArray(j))j.slice(0,30).forEach(r=>{if(!Array.isArray(r))return;const[c,nm,im,q]=r;
+   if(typeof c!=='string'||!/^BD-[\w\/ .-]{1,40}$/.test(c)||typeof nm!=='string'||nm.length>200||typeof im!=='string'||!/^\/urunler\/[\w.-]+\.webp$/.test(im))return;
+   add(c,nm,im,Math.min(999,Math.max(1,parseInt(q)||1)),true);n++})}catch(e){}
+ qs.delete('sepet');qs.delete('kaynak');history.replaceState(null,'',location.pathname+(qs.toString()?'?'+qs:'')+location.hash);
+ if(n){toast(`Araçtan gelen ${n} kalem teklif sepetine eklendi`,true);open()}})();
 
 /* menü */
 const mb=$('mnavBtn'),mn=$('mainnav');

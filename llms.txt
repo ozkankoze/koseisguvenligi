@@ -34,6 +34,7 @@
 ## Araçlar
 - [Ücretsiz araçlar](https://www.koseisguvenligi.com/ucretsiz-araclar/)
 - [LOTO prosedürü oluşturucu (taslak üretir)](https://www.koseisguvenligi.com/loto-proseduru-olustur/)
+- [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
 - [Emniyet asma kilidi nasıl seçilir? Çene malzemesi, ölçü ve renk](https://www.koseisguvenligi.com/blog/emniyet-asma-kilidi-nasil-secilir/)
