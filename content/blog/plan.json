@@ -1,0 +1,258 @@
+[
+ {
+  "date": "2026-11-30",
+  "slug": "emniyet-asma-kilidi-nasil-secilir",
+  "h1": "Emniyet asma kilidi nasıl seçilir? Çene malzemesi, ölçü ve renk",
+  "keyword": "emniyet asma kilidi",
+  "image": "bd-g11-red",
+  "brief": "Kilit seçimi: çelik/plastik çene, 38/76 mm, renk, anahtar sistemi, kişiye özel kazıma"
+ },
+ {
+  "date": "2026-12-01",
+  "slug": "salter-kilidi-secimi-mcb-mccb",
+  "h1": "Şalter kilidi seçimi: MCB, MCCB ve kompakt şalter için kontrol listesi",
+  "keyword": "şalter kilidi",
+  "image": "bd-d05-1-red",
+  "brief": "Şalter/sigorta tipine göre kilit seçimi, kol ölçüsü, kutup sayısı; /salter-kilitleme-ekipmanlari/#secim-rehberi"
+ },
+ {
+  "date": "2026-12-02",
+  "slug": "vana-kilitleme-rehberi",
+  "h1": "Vana kilitleme: küresel, kelebek ve sürgülü vanada doğru cihaz",
+  "keyword": "vana kilitleme",
+  "image": "bd-f01",
+  "brief": "Vana tipine göre cihaz, boru çapı/kol/volan ölçüsü; /vana-kilitleme-ekipmanlari/#secim-rehberi"
+ },
+ {
+  "date": "2026-12-03",
+  "slug": "grup-kilitleme-nasil-yapilir",
+  "h1": "Grup kilitleme nasıl yapılır? Kutu ve çoklandırıcı ile çok kişili LOTO",
+  "keyword": "grup kilitleme",
+  "image": "bd-x04",
+  "brief": "OSHA 1910.147(f)(3) grup kilitleme, grup kutusu, hasp; bir kişi bir kilit bir anahtar"
+ },
+ {
+  "date": "2026-12-04",
+  "slug": "loto-kilit-renk-kodlari",
+  "h1": "LOTO kilit renk kodları: hangi renk neyi anlatır?",
+  "keyword": "loto kilit renkleri",
+  "image": "bd-g13-blue",
+  "brief": "Renk standardı yok; tesis içi standartlaştırma (OSHA c5ii standardized); örnek renk şemaları"
+ },
+ {
+  "date": "2026-12-05",
+  "slug": "eked-etiketi-nasil-doldurulur",
+  "h1": "EKED etiketi nasıl doldurulur? Uyarı etiketinde olması gerekenler",
+  "keyword": "eked etiketi",
+  "image": "bd-lt07",
+  "brief": "Etiket içeriği: kişi, tarih, neden; tagout sınırları; etiket tek başına kilit değildir"
+ },
+ {
+  "date": "2026-12-06",
+  "slug": "depolanmis-enerji-loto",
+  "h1": "Depolanmış enerji: LOTO'da en çok atlanan adım",
+  "keyword": "depolanmış enerji",
+  "image": "bd-d31",
+  "brief": "Basınç, yay, yerçekimi, kapasitör, ısıl enerji; boşaltma/blokaj; OSHA (d)(5)"
+ },
+ {
+  "date": "2026-12-07",
+  "slug": "sifir-enerji-dogrulamasi",
+  "h1": "Sıfır enerji doğrulaması (dene adımı) nasıl yapılır?",
+  "keyword": "sıfır enerji doğrulaması",
+  "image": "bd-b103",
+  "brief": "Try-out: start butonu, ölçüm, kontrol sonrası kontrolleri nötre alma; OSHA (d)(6); ÇSGB 'dene'"
+ },
+ {
+  "date": "2026-12-08",
+  "slug": "vardiya-degisiminde-loto",
+  "h1": "Vardiya değişiminde LOTO devri nasıl yapılmalı?",
+  "keyword": "vardiya değişimi loto",
+  "image": "bd-x04",
+  "brief": "Kilit devri, kesintisiz koruma, devir kaydı; OSHA (f)(4)"
+ },
+ {
+  "date": "2026-12-09",
+  "slug": "taseron-calisanlarda-loto",
+  "h1": "Taşeron ve yüklenici çalışanlarında LOTO koordinasyonu",
+  "keyword": "yüklenici loto",
+  "image": "bd-k01",
+  "brief": "Dış firma ile prosedür bilgilendirme; OSHA (f)(2); 6331 işveren koordinasyonu"
+ },
+ {
+  "date": "2026-12-10",
+  "slug": "pnomatik-hidrolik-izolasyon",
+  "h1": "Pnömatik ve hidrolik sistemlerde enerji izolasyonu",
+  "keyword": "pnömatik kilitleme",
+  "image": "bd-d31",
+  "brief": "Basınçlı hava/hidrolik izolasyon, tahliye vanası, hortum bağlantısı kilidi"
+ },
+ {
+  "date": "2026-12-11",
+  "slug": "fis-ve-kablo-kilitleme",
+  "h1": "Fiş ve kablo kilitleme: taşınabilir ekipmanlarda LOTO",
+  "keyword": "fiş kilitleme",
+  "image": "bd-d41",
+  "brief": "Fiş kilitleri, kablolu kilit; OSHA kapsamı: fişi çekilen ve çalışanın kontrolündeki ekipman istisnası"
+ },
+ {
+  "date": "2026-12-12",
+  "slug": "loto-istasyonu-kurulumu",
+  "h1": "LOTO istasyonu nereye kurulur, içinde ne olmalı?",
+  "keyword": "loto istasyonu",
+  "image": "bd-b103",
+  "brief": "İstasyon yeri, içerik, düzen; kategori /eked-istasyon-modelleri/"
+ },
+ {
+  "date": "2026-12-13",
+  "slug": "anahtar-sistemleri-loto",
+  "h1": "LOTO anahtar sistemleri: farklı, aynı ve master anahtar",
+  "keyword": "master anahtar",
+  "image": "bd-g01-red",
+  "brief": "Keyed different/alike/master; kişisel kilit prensibi; seçim kriterleri"
+ },
+ {
+  "date": "2026-12-14",
+  "slug": "loto-egitimi-kimlere-verilir",
+  "h1": "LOTO eğitimi: yetkili, etkilenen ve diğer çalışanlar",
+  "keyword": "loto eğitimi",
+  "image": "bd-lt07",
+  "brief": "OSHA (c)(7) üç grup, yeniden eğitim; 6331 eğitim yükümlülüğü"
+ },
+ {
+  "date": "2026-12-15",
+  "slug": "yillik-loto-denetimi",
+  "h1": "Yıllık LOTO denetimi (periyodik inceleme) nasıl yapılır?",
+  "keyword": "loto denetimi",
+  "image": "bd-b103",
+  "brief": "OSHA (c)(6) en az yılda bir; kontrol listesi"
+ },
+ {
+  "date": "2026-12-16",
+  "slug": "loto-proseduru-yaygin-hatalar",
+  "h1": "Makineye özel LOTO prosedürü yazarken 10 yaygın hata",
+  "keyword": "loto prosedürü",
+  "image": "bd-b103",
+  "brief": "Prosedür hataları; /loto-proseduru-olustur/ aracı"
+ },
+ {
+  "date": "2026-12-17",
+  "slug": "etiketleme-tek-basina-yeterli-mi",
+  "h1": "Etiketleme tek başına yeterli mi? Kilitlenemeyen noktalar",
+  "keyword": "tagout",
+  "image": "bd-lt07",
+  "brief": "Tagout-only koşulları, eşdeğer koruma; OSHA (c)(3)"
+ },
+ {
+  "date": "2026-12-18",
+  "slug": "gida-sektorunde-loto",
+  "h1": "Gıda üretiminde LOTO: temizlik ve sanitasyon sırasında güvenlik",
+  "keyword": "gıda sektörü loto",
+  "image": "bd-f22",
+  "brief": "Yıkama, CIP, konveyör, kelebek vana; hijyen"
+ },
+ {
+  "date": "2026-12-19",
+  "slug": "konveyor-ve-ambalaj-hatlarinda-loto",
+  "h1": "Konveyör ve ambalaj hatlarında LOTO uygulaması",
+  "keyword": "konveyör loto",
+  "image": "bd-d15-d15w",
+  "brief": "Sıkışma giderme, minor servicing istisnası sınırları"
+ },
+ {
+  "date": "2026-12-20",
+  "slug": "elektrik-panolarinda-loto",
+  "h1": "Elektrik panolarında LOTO ve beş altın kural",
+  "keyword": "elektrik loto",
+  "image": "bd-d05-1-red",
+  "brief": "Elektrikte 5 kural (EN 50110): ayır, tekrar kapanmaya karşı emniyet, gerilim yokluğu, topraklama-kısa devre, komşu gerilimli bölümler"
+ },
+ {
+  "date": "2026-12-21",
+  "slug": "boru-hatti-izolasyonu-kor-flans",
+  "h1": "Boru hattı izolasyonu: kör flanş ve çift blok-tahliye",
+  "keyword": "kör flanş",
+  "image": "bd-fl01-fl02-fl03",
+  "brief": "Kimya/proses izolasyonu, blind flange, double block and bleed"
+ },
+ {
+  "date": "2026-12-22",
+  "slug": "kilit-zorla-cikarma-proseduru",
+  "h1": "Kilidi takan kişi yoksa kilit nasıl çıkarılır?",
+  "keyword": "kilit çıkarma prosedürü",
+  "image": "bd-g01-red",
+  "brief": "OSHA (e)(3) yönetici gözetiminde çıkarma; kişiye haber; kayıt"
+ },
+ {
+  "date": "2026-12-23",
+  "slug": "loto-risk-degerlendirmesi",
+  "h1": "LOTO ve risk değerlendirmesi: enerji kaynaklarını belirleme",
+  "keyword": "risk değerlendirmesi loto",
+  "image": "bd-b103",
+  "brief": "Enerji envanteri, 6331 risk değerlendirmesi, makine listesi"
+ },
+ {
+  "date": "2026-12-24",
+  "slug": "dijital-loto-kayit",
+  "h1": "LOTO uygulamasında kayıt tutma ve QR ile prosedür erişimi",
+  "keyword": "loto kayıt",
+  "image": "bd-lt07",
+  "brief": "Kayıt, QR kodlu prosedür, kilit envanteri"
+ },
+ {
+  "date": "2026-12-25",
+  "slug": "lazer-kazimali-kilit",
+  "h1": "Kişiye özel lazer kazımalı kilit: neden ve nasıl?",
+  "keyword": "lazer kazımalı kilit",
+  "image": "bd-g12-ylw",
+  "brief": "Kimlik (identifiable), numaralandırma, tasarlayıcı aracı"
+ },
+ {
+  "date": "2026-12-26",
+  "slug": "loto-suresini-kisaltmak",
+  "h1": "Bakımda LOTO süresini kısaltmanın 8 pratik yolu",
+  "keyword": "loto verimlilik",
+  "image": "bd-b103",
+  "brief": "İstasyon, prosedür görselleri, kitler, ön planlama"
+ },
+ {
+  "date": "2026-12-27",
+  "slug": "kucuk-isletme-loto-baslangic-seti",
+  "h1": "Küçük işletme için LOTO başlangıç seti: ne gerekir?",
+  "keyword": "loto seti",
+  "image": "bd-pr-u07",
+  "brief": "Başlangıç listesi; adet hesaplayıcı /ucretsiz-araclar/#hesapla; setler kategorisi"
+ },
+ {
+  "date": "2026-12-28",
+  "slug": "robot-hucrelerinde-loto",
+  "h1": "Robot hücrelerinde LOTO ve güvenli giriş",
+  "keyword": "robot hücresi loto",
+  "image": "bd-d15-d15w",
+  "brief": "Kapı kilitleri vs LOTO, ISO 14118, ayar/öğretme modları sınırları"
+ },
+ {
+  "date": "2026-12-29",
+  "slug": "iso-14118-beklenmedik-calismanin-onlenmesi",
+  "h1": "ISO 14118 nedir? Beklenmedik çalışmanın önlenmesi ve LOTO",
+  "keyword": "iso 14118",
+  "image": "bd-d15-d15w",
+  "brief": "ISO 14118:2017 kapsamı (tüm enerji türleri), tasarımla gelen izolasyon araçları ile LOTO ilişkisi; iso.org/standard/66460"
+ },
+ {
+  "date": "2026-12-30",
+  "slug": "loto-hakkinda-yanlis-bilinenler",
+  "h1": "LOTO hakkında doğru bilinen 10 yanlış",
+  "keyword": "loto yanlışları",
+  "image": "bd-k01",
+  "brief": "Mitler: acil stop yeterli, etiket yeterli, ortak anahtar vb."
+ },
+ {
+  "date": "2026-12-31",
+  "slug": "2027-loto-kontrol-listesi",
+  "h1": "2027'ye hazırlık: yıl sonu LOTO kontrol listesi",
+  "keyword": "loto kontrol listesi",
+  "image": "bd-b103",
+  "brief": "Yıllık gözden geçirme, envanter, eğitim planı; serinin özeti ve iç bağlantılar"
+ }
+]
