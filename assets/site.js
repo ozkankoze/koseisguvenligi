@@ -62,6 +62,7 @@ const note=(t,c)=>{const n=$('dNote');n.textContent=t;n.className='note'+(c?' '+
 const valid=()=>{if(!cart.length){note('Önce sepete ürün ekleyin.','err');return false}if(!v('fa')){$('fa').setAttribute('aria-invalid','true');$('fa').focus();note('Lütfen ad soyad girin.','err');return false}return true};
 $('send').addEventListener('click',e=>{if(!valid()){e.preventDefault();return}
  const a=e.currentTarget;
+ conv('8KZFCOWhpsIdEKS-47ZE');
  if(ch==='wa'){a.href='https://wa.me/'+PHONE+'?text='+encodeURIComponent(msg());a.target='_blank';a.rel='noopener';note('WhatsApp taslağı açıldı. Talebiniz, WhatsApp\'ta Gönder\'e bastığınızda iletilir.','ok')}
  else{a.removeAttribute('target');a.href='mailto:'+MAIL+'?subject='+encodeURIComponent('Teklif talebi – '+v('fa')+(v('ff')?' / '+v('ff'):''))+'&body='+encodeURIComponent(msg());note('E-posta taslağı açıldı. Talebiniz, e-posta uygulamanızda Gönder\'e bastığınızda iletilir. Açılmadıysa listeyi kopyalayıp '+MAIL+' adresine gönderin.','ok')}});
 $('copyList').addEventListener('click',async()=>{if(!cart.length){note('Sepet boş.','err');return}try{await navigator.clipboard.writeText(msg());note('Liste panoya kopyalandı.','ok')}catch(e){note('Kopyalanamadı; listeyi elle seçip kopyalayın.','err')}});
@@ -86,3 +87,15 @@ document.addEventListener('click',e=>{if(!e.target.closest('.dd'))document.query
 addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.dd.open').forEach(d=>{d.classList.remove('open');d.querySelector('.ddb').setAttribute('aria-expanded',false)})});
 render();
 }
+
+/* Google Ads dönüşümleri + çerez onayı (Consent Mode v2) */
+function conv(l){try{if(window.gtag)gtag('event','conversion',{send_to:'AW-18368487204/'+l})}catch(e){}}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||a.id==='send')return;const h=a.getAttribute('href')||'';if(/^(tel:|mailto:)|wa\.me\//.test(h))conv('vGTxCOihpsIdEKS-47ZE')},true);
+(function(){const K='koseCerez';let c=null;try{c=localStorage.getItem(K)}catch(e){}
+ const set=v=>{try{localStorage.setItem(K,v)}catch(e){}const g=v==='1'?'granted':'denied';if(window.gtag){gtag('consent','update',{ad_storage:g,ad_user_data:g,ad_personalization:g,analytics_storage:g});gtag('set','ads_data_redaction',v!=='1')}};
+ const show=()=>{if(document.getElementById('cerez'))return;const d=document.createElement('div');d.id='cerez';d.setAttribute('role','dialog');d.setAttribute('aria-label','Çerez tercihi');
+  d.innerHTML='<p>Reklamlarımızın sonucunu ölçmek için onayınızla Google Ads çerezleri kullanıyoruz. Sepet bilgileriniz Google\'a gönderilmez. <a href="/cerez-politikasi/">Ayrıntılar</a></p><div><button type="button" class="btn ln" data-v="0">Reddet</button><button type="button" class="btn red" data-v="1">Kabul et</button></div>';
+  d.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;set(b.dataset.v);d.remove()});document.body.appendChild(d)};
+ if(c!=='1'&&c!=='0')show();
+ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-cerez]')){e.preventDefault();show()}});
+})();
