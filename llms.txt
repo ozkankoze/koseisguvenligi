@@ -44,4 +44,5 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [Şalter kilidi seçimi: MCB, MCCB ve kompakt şalter için kontrol listesi](https://www.koseisguvenligi.com/blog/salter-kilidi-secimi-mcb-mccb/)
 - [Emniyet asma kilidi nasıl seçilir? Çene malzemesi, ölçü ve renk](https://www.koseisguvenligi.com/blog/emniyet-asma-kilidi-nasil-secilir/)
