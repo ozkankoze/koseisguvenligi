@@ -47,6 +47,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [Grup kilitleme nasıl yapılır? Kutu ve çoklandırıcı ile çok kişili LOTO](https://www.koseisguvenligi.com/blog/grup-kilitleme-nasil-yapilir/)
 - [Vana kilitleme: küresel, kelebek ve sürgülü vanada doğru cihaz](https://www.koseisguvenligi.com/blog/vana-kilitleme-rehberi/)
 - [Şalter kilidi seçimi: MCB, MCCB ve kompakt şalter için kontrol listesi](https://www.koseisguvenligi.com/blog/salter-kilidi-secimi-mcb-mccb/)
 - [Emniyet asma kilidi nasıl seçilir? Çene malzemesi, ölçü ve renk](https://www.koseisguvenligi.com/blog/emniyet-asma-kilidi-nasil-secilir/)
