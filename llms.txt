@@ -47,6 +47,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [Vardiya değişiminde LOTO devri nasıl yapılmalı?](https://www.koseisguvenligi.com/blog/vardiya-degisiminde-loto/)
 - [Sıfır enerji doğrulaması (dene adımı) nasıl yapılır?](https://www.koseisguvenligi.com/blog/sifir-enerji-dogrulamasi/)
 - [Depolanmış enerji: LOTO'da en çok atlanan adım](https://www.koseisguvenligi.com/blog/depolanmis-enerji-loto/)
 - [EKED etiketi nasıl doldurulur? Uyarı etiketinde olması gerekenler](https://www.koseisguvenligi.com/blog/eked-etiketi-nasil-doldurulur/)
