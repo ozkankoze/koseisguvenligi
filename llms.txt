@@ -47,6 +47,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [LOTO istasyonu nereye kurulur, içinde ne olmalı?](https://www.koseisguvenligi.com/blog/loto-istasyonu-kurulumu/)
 - [Fiş ve kablo kilitleme: taşınabilir ekipmanlarda LOTO](https://www.koseisguvenligi.com/blog/fis-ve-kablo-kilitleme/)
 - [Pnömatik ve hidrolik sistemlerde enerji izolasyonu](https://www.koseisguvenligi.com/blog/pnomatik-hidrolik-izolasyon/)
 - [Taşeron ve yüklenici çalışanlarında LOTO koordinasyonu](https://www.koseisguvenligi.com/blog/taseron-calisanlarda-loto/)
