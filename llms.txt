@@ -47,6 +47,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [Makineye özel LOTO prosedürü yazarken 10 yaygın hata](https://www.koseisguvenligi.com/blog/loto-proseduru-yaygin-hatalar/)
 - [Yıllık LOTO denetimi (periyodik inceleme) nasıl yapılır?](https://www.koseisguvenligi.com/blog/yillik-loto-denetimi/)
 - [LOTO eğitimi: yetkili, etkilenen ve diğer çalışanlar](https://www.koseisguvenligi.com/blog/loto-egitimi-kimlere-verilir/)
 - [LOTO anahtar sistemleri: farklı, aynı ve master anahtar](https://www.koseisguvenligi.com/blog/anahtar-sistemleri-loto/)
