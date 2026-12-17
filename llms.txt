@@ -47,6 +47,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [Etiketleme tek başına yeterli mi? Kilitlenemeyen noktalar](https://www.koseisguvenligi.com/blog/etiketleme-tek-basina-yeterli-mi/)
 - [Makineye özel LOTO prosedürü yazarken 10 yaygın hata](https://www.koseisguvenligi.com/blog/loto-proseduru-yaygin-hatalar/)
 - [Yıllık LOTO denetimi (periyodik inceleme) nasıl yapılır?](https://www.koseisguvenligi.com/blog/yillik-loto-denetimi/)
 - [LOTO eğitimi: yetkili, etkilenen ve diğer çalışanlar](https://www.koseisguvenligi.com/blog/loto-egitimi-kimlere-verilir/)
