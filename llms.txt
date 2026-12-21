@@ -47,6 +47,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [Boru hattı izolasyonu: kör flanş ve çift blok-tahliye](https://www.koseisguvenligi.com/blog/boru-hatti-izolasyonu-kor-flans/)
 - [Elektrik panolarında LOTO ve beş altın kural](https://www.koseisguvenligi.com/blog/elektrik-panolarinda-loto/)
 - [Konveyör ve ambalaj hatlarında LOTO uygulaması](https://www.koseisguvenligi.com/blog/konveyor-ve-ambalaj-hatlarinda-loto/)
 - [Gıda üretiminde LOTO: temizlik ve sanitasyon sırasında güvenlik](https://www.koseisguvenligi.com/blog/gida-sektorunde-loto/)
