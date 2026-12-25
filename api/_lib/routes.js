@@ -32,6 +32,8 @@ export const VARSAYILAN_AYARLAR = {
     eposta: 'info@koseisguvenligi.com',
     web: 'www.koseisguvenligi.com',
     vergi_dairesi: '', vergi_no: '', iban: '',
+    // KVKK aydınlatma metninde gösterilir (isteğe bağlı alanlar boşsa metinde yer almaz)
+    ticari_unvan: '', posta_kodu: '', kep: '', mersis: '',
   },
   teklif: {
     onek: 'TKL',
@@ -961,6 +963,12 @@ export const ROUTES = {
     return { ayarli: a.acik, eksik: a.eksik || [], alicilar: a.alicilar || [], form_acik: process.env.WEB_TALEP_FORMU === 'acik' };
   } },
   'GET settings': { fn: async () => ayarlar() },
+  // Herkese açık: KVKK aydınlatma metni için veri sorumlusu bilgileri (yalnızca yayımlanmak üzere girilen alanlar)
+  'GET site.firma': { public: true, fn: async ctx => {
+    const f = (await ayarlar()).firma;
+    ctx.res.setHeader('Cache-Control', 'public, max-age=300');
+    return { ad: f.unvan, ticari_unvan: f.ticari_unvan || '', adres: f.adres || '', posta_kodu: f.posta_kodu || '', telefon: f.telefon || '', eposta: f.eposta || '', kep: f.kep || '', mersis: f.mersis || '' };
+  } },
   'POST settings.save': { fn: async ctx => {
     yoneticiMi(ctx);
     const f = new V(ctx.body.firma); const t = new V(ctx.body.teklif);
@@ -969,6 +977,8 @@ export const ROUTES = {
       telefon: f.str('telefon', { max: 40, label: 'Telefon' }), whatsapp: (f.str('whatsapp', { max: 20, label: 'WhatsApp' }) || '').replace(/\D/g, ''),
       eposta: f.email('eposta'), web: f.str('web', { max: 120, label: 'Web' }), vergi_dairesi: f.str('vergi_dairesi', { max: 120 }),
       vergi_no: f.str('vergi_no', { max: 20 }), iban: f.str('iban', { max: 40, label: 'IBAN' }),
+      ticari_unvan: f.str('ticari_unvan', { max: 250, label: 'Ticari unvan' }), posta_kodu: (f.str('posta_kodu', { max: 10, label: 'Posta kodu' }) || '').replace(/\D/g, '').slice(0, 5),
+      kep: f.str('kep', { max: 160, label: 'KEP adresi' }), mersis: (f.str('mersis', { max: 20, label: 'MERSİS no' }) || '').replace(/\D/g, ''),
     };
     const teklif = {
       onek: (t.str('onek', { max: 6, label: 'Teklif öneki' }) || 'TKL').toUpperCase(), gecerlilik_gun: t.int('gecerlilik_gun', { min: 1, max: 365, label: 'Geçerlilik' }) || 7,

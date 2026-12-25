@@ -330,4 +330,22 @@ test('panelden deneme bildirimi: yalnızca yönetici, yalnızca ayardaki alıcı
   cookie = c0;
 });
 
+
+test('veri sorumlusu bilgileri panelden düzenlenir ve KVKK sayfası için herkese açık okunur (yalnızca yayın alanları)', async () => {
+  await api('auth.login', { body: { email: 'yonetici@test.local', password: 'GucluSifre123' } });
+  const c0 = cookie; cookie = '';
+  const a = await api('site.firma');
+  assert.equal(a.status, 200); assert.equal(a.data.ad, 'Köse İş Güvenliği'); assert.equal(a.data.kep, '');
+  assert.ok(!('iban' in a.data) && !('vergi_no' in a.data) && !('whatsapp' in a.data), 'yalnızca yayın alanları');
+  cookie = c0;
+  const ay = (await api('settings')).data;
+  const k = await api('settings.save', { body: { ...ay, firma: { ...ay.firma, ticari_unvan: 'Örnek Ticaret Ltd. Şti.', posta_kodu: '34 490', kep: 'ornek@hs01.kep.tr', mersis: '0123-4567-8901-2345' } } });
+  assert.equal(k.status, 200, JSON.stringify(k.data));
+  cookie = '';
+  const b = (await api('site.firma')).data;
+  assert.deepEqual([b.ticari_unvan, b.posta_kodu, b.kep, b.mersis], ['Örnek Ticaret Ltd. Şti.', '34490', 'ornek@hs01.kep.tr', '0123456789012345']);
+  cookie = c0;
+  await api('settings.save', { body: ay });
+});
+
 }
