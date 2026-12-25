@@ -32,7 +32,8 @@ necmettin necip nedim nedret nevzat nihat nizam nuh numan nurettin nusret oğuz 
 özcan özkan polat rafet ramazan rasim rauf recep remzi reşat reşit rıza rıdvan rüstem sabri sadettin sadık sait salih sami samet
 sedat selahattin selçuk selim semih serdar sertaç serhat serkan sinan soner süleyman şahin şakir şenol şevket şükrü taha tahir
 talat tamer tan taner tarık tayfun tayyar tekin temel teoman tevfik timur tolga tuğrul tuna turan turgay turgut tülin? uğur ufuk
-utku vahap vedat veli volkan yahya yakup yasin yaşar yavuz yener yiğit yılmaz yunus yusuf yücel yüksel? zeki ziya zübeyir`
+utku vahap vedat veli volkan yahya yakup yasin yaşar yavuz yener yiğit yılmaz yunus yusuf yücel yüksel? zeki ziya zübeyir
+mert berkant berke cağan çağan çağrı caner cemre? cihat doruk eray erçin ercan erkut ersoy fırat gökay gökmen gürol hakkı halit harun ilhami kağan kayhan kerim koray kurtuluş mehmetcan muhammed necmi nurullah oktay orçun ozan rahmi rıfat saffet serdal sezgin şafak? şükrü taylan tunahan tuncay? turgut uğurcan umur ümit? vahit volkan yalçın yasir yücel zafer? alican alihan alperen arslan aybars aydın baran barış bahri berat batın bedirhan bilgehan burhan canberk cumali çetin davut demir efehan egemen ekin? emircan enes erdem eren ertunç faik ferdi gökalp göksel gürhan hidayet hüsnü ilkay? kemalettin kutlu levent mazlum melih mesut mücahit mustafa nazmi nejat oğulcan orkun recai rüştü sabahattin salim seyfi sezer? sinan suat şeref? tufan tunç uygar yağız yavuz yiğitcan zekeriya ilyas`
   .split(/\s+/).filter(w => w && !w.endsWith('?')));
 const KADIN = new Set(`ayşe ayşegül ayşen aysel aysun ayten aynur aylin ayla aybike aybüke asiye arzu aslı aslıhan asuman azra
 bahar banu başak belgin belgüzar belkıs berna berrin betül beyza bihter birgül binnur buket burcu bilgen büşra canan cansu ceren
@@ -44,7 +45,8 @@ mehtap melek meliha melike melis melisa meltem merve meryem mine müge münevver
 nesrin neslihan nevin nihal nilay nilgün nilüfer nimet nur nuran nuray nurdan nurten nurşen oya özden özlem özge pelin pembe
 perihan pınar rabia rahime reyhan rukiye rümeysa sabahat sabiha saadet safiye saliha seda sedef selda selin selma selvi sema
 semra serap serpil sevda sevgi sevil sevim sevinç seyhan sibel simge songül suna sultan sümeyye şaziye şebnem şenay şengül şerife
-şeyma şule tuba tuğba tuğçe tülay tülin türkan ülfet ümran yasemin yeliz yeşim yıldız zahide zehra zeliha zerrin zeynep zübeyde zuhal`
+şeyma şule tuba tuğba tuğçe tülay tülin türkan ülfet ümran yasemin yeliz yeşim yıldız zahide zehra zeliha zerrin zeynep zübeyde zuhal
+ece ezgi ceyda sena aslı pınar ilknur nesli neslihan nehir defne asya elif eylül ecrin zehra beren buse burçin cemre? damla dilay duru gülşah gülay gülben hilal ilkim irmak ışıl kader? lara melda mine naz nazlı nisa öykü pelin rana rengin seher sevgül sıla simay sinem şirin tuana tuğçe yağmur? zerrin ayşenur fatmanur gamze güler hülya meryem nurcan? özge reyhan saadet sevtap şermin tülin ülkü? yıldız zuhal ebru esin feride gülnur handan nalan oya özlem sibel songül tülay yasemin bahar berrak cansel dilara ebrar esma fadime hacer hande hatice havva hayriye kevser leyla melike merve müberra nermin nilay nurhan? perihan rukiye saliha selcan sevgi şebnem tuba`
   .split(/\s+/).filter(w => w && !w.endsWith('?')));
 
 // Kişi adı olmayan, birim / görev bildiren yetkili alanları

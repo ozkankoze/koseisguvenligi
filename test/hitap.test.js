@@ -12,6 +12,9 @@ test('otomatik hitap: bilinen adlarda Bey / Hanım, belirsizde tahmin yok, ad yo
     ['Gül ÜREMİŞ', 'otomatik', 'Merhaba Gül Hanım,'],
     ['  YUSUF   KAYA ', 'otomatik', 'Merhaba Yusuf Bey,'],
     ['Mehmet Ali Kaya', 'otomatik', 'Merhaba Mehmet Ali Bey,'],
+    ['Mert Yalçın', 'otomatik', 'Merhaba Mert Bey,'],
+    ['Ece Demir', 'otomatik', 'Merhaba Ece Hanım,'],
+    ['Barış Ak', 'otomatik', 'Merhaba Barış Bey,'],
     ['Sn. Yusuf Kaya', 'otomatik', 'Merhaba Yusuf Bey,'],
     ['Yusuf Kaya / Satın Alma', 'otomatik', 'Merhaba Yusuf Bey,'],
     // cinsiyeti addan belirlenemeyenler: tahmin yürütülmez
