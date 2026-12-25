@@ -77,6 +77,9 @@ function Uygulama({ user, onLogout }) {
   const route = useRoute();
   const [navOpen, setNav] = useState(false);
   useEffect(() => { setNav(false); scrollTo(0, 0); }, [route]);
+  const [yeniWeb, setYeniWeb] = useState(0);
+  useEffect(() => { api('requests.yeni').then(x => setYeniWeb(x.n)).catch(() => {}); }, [route]);
+  useEffect(() => { const t = setInterval(() => document.visibilityState === 'visible' && api('requests.yeni').then(x => setYeniWeb(x.n)).catch(() => {}), 120000); return () => clearInterval(t); }, []);
   const parts = route.split('?')[0].split('/').filter(Boolean);
   const [a, b] = parts;
   let page;
@@ -98,7 +101,7 @@ function Uygulama({ user, onLogout }) {
     ${navOpen && html`<div class="navscrim" onClick=${() => setNav(false)}></div>`}
     <aside class=${'side' + (navOpen ? ' open' : '')} aria-label="Ana menü">
       <div class="brand"><img src="/img/kose-is-guvenligi-beyaz.svg" alt="Köse İş Güvenliği" /></div>
-      <nav class="nav">${MENU.map(([p, l, ic]) => html`<a href=${'#' + p} class=${aktif === p ? 'on' : ''} aria-current=${aktif === p ? 'page' : null}>${ic}<span>${l}</span></a>`)}</nav>
+      <nav class="nav">${MENU.map(([p, l, ic]) => html`<a href=${'#' + p} class=${aktif === p ? 'on' : ''} aria-current=${aktif === p ? 'page' : null}>${ic}<span>${l}</span>${p === '/talepler' && yeniWeb > 0 && html`<span class="cnt" title="Okunmamış web sitesi talebi">${yeniWeb}</span>`}</a>`)}</nav>
       <div class="grow"></div>
       <a class="btn d" href="#/teklif/yeni" style="margin:0 6px 14px;background:var(--red);border-color:var(--red)">${I.arti} Yeni teklif</a>
       <div class="me"><b>${user.name}</b><small>${user.email} · ${user.role === 'yonetici' ? 'Yönetici' : 'Satış'}</small>

@@ -48,7 +48,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -327,6 +327,37 @@ CREATE TABLE IF NOT EXISTS backups (
 
 -- V1.5: müşteri hitabı (otomatik | bey | hanim | hitapsiz)
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS salutation text NOT NULL DEFAULT 'otomatik' CHECK (salutation IN ('otomatik','bey','hanim','hitapsiz'));
+
+-- V2: web sitesinden gelen teklif talepleri (dosyalar yalnızca veritabanında saklanır)
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'panel' CHECK (channel IN ('panel','web'));
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS ref_no text;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS contact jsonb;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS seen_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS requests_ref_no ON requests(ref_no) WHERE ref_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS requests_channel ON requests(channel, created_at DESC);
+CREATE TABLE IF NOT EXISTS request_files (
+  id serial PRIMARY KEY,
+  request_id int NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  position int NOT NULL DEFAULT 1,
+  filename text NOT NULL,
+  mime text NOT NULL,
+  kind text NOT NULL,
+  size int NOT NULL,
+  sha256 text NOT NULL,
+  data bytea NOT NULL,
+  lines int NOT NULL DEFAULT 0,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS request_files_req ON request_files(request_id);
+-- spam / hız sınırı: IP adresi saklanmaz, yalnızca tuzlu özeti (günlük temizlenir)
+CREATE TABLE IF NOT EXISTS web_submissions (
+  id bigserial PRIMARY KEY,
+  ip_hash text NOT NULL,
+  ok boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS web_submissions_ip ON web_submissions(ip_hash, created_at);
 `;
 
 // Test / üretim ayrımı: veritabanı ilk kullanıldığı ortamla etiketlenir. Önizleme (test) dağıtımı üretim

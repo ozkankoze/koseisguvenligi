@@ -531,17 +531,39 @@ export const ROUTES = {
   } },
 
   // Talepler (PDF / Excel analizi)
+  'GET requests.yeni': { fn: async () => one(`SELECT count(*)::int n FROM requests WHERE channel='web' AND seen_at IS NULL`) },
   'GET requests': { fn: async () => ({ rows: await all(`SELECT r.id, r.title, r.filename, r.source, r.status, r.created_at, r.quote_id, r.customer_id, c.company,
+      r.channel, r.ref_no, r.seen_at, r.contact->>'firma' web_firma, (SELECT count(*)::int FROM request_files f WHERE f.request_id=r.id) dosya,
       (SELECT count(*)::int FROM request_lines l WHERE l.request_id=r.id) satir,
       (SELECT count(*)::int FROM request_lines l WHERE l.request_id=r.id AND l.decision='bekliyor') bekleyen
       FROM requests r LEFT JOIN customers c ON c.id=r.customer_id ORDER BY r.created_at DESC LIMIT 200`) }) },
   'GET request': { fn: async ctx => {
     const id = idAl(ctx.query);
     const r = await one(`SELECT r.id, r.title, r.filename, r.mime, r.size, r.source, r.status, r.ocr, r.created_at, r.quote_id, r.customer_id, c.company, r.sections, r.method, r.notes, r.doc_info,
+      r.channel, r.ref_no, r.contact, r.seen_at,
       (r.file_data IS NOT NULL) has_file FROM requests r LEFT JOIN customers c ON c.id=r.customer_id WHERE r.id=$1`, [id]);
     if (!r) throw new HttpError(404, 'Talep bulunamadı.');
     r.lines = await all('SELECT * FROM request_lines WHERE request_id=$1 ORDER BY position', [id]);
+    r.files = await all('SELECT id, position, filename, mime, kind, size, lines, note, created_at FROM request_files WHERE request_id=$1 ORDER BY position', [id]);
+    if (r.channel === 'web' && !r.seen_at) {
+      await q('UPDATE requests SET seen_at=now() WHERE id=$1 AND seen_at IS NULL', [id]);
+      await audit(ctx, 'web_talebi_goruldu', 'talep', id, { ref: r.ref_no });
+    }
     return r;
+  } },
+  'GET request.attachment': { raw: true, fn: async ctx => {
+    const id = idAl(ctx.query);
+    const r = await one('SELECT f.filename, f.mime, f.kind, f.data, f.request_id, q.ref_no FROM request_files f JOIN requests q ON q.id=f.request_id WHERE f.id=$1', [id]);
+    if (!r) throw new HttpError(404, 'Dosya bulunamadı.');
+    const IZIN = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+    const satirIci = ['pdf', 'jpg', 'png', 'webp'].includes(r.kind) && ctx.query.indir !== '1';
+    if (ctx.query.onizleme !== '1') await audit(ctx, 'web_talebi_dosyasi_acildi', 'talep', r.request_id, { ref: r.ref_no, dosya: r.filename });
+    ctx.res.setHeader('Content-Type', IZIN[r.kind] || 'application/octet-stream');
+    ctx.res.setHeader('Content-Disposition', `${satirIci ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(r.filename)}`);
+    ctx.res.setHeader('Cache-Control', 'private, no-store');
+    ctx.res.setHeader('X-Content-Type-Options', 'nosniff');
+    ctx.res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+    ctx.res.statusCode = 200; ctx.res.end(r.data);
   } },
   'GET request.file': { raw: true, fn: async ctx => {
     const id = idAl(ctx.query);

@@ -97,6 +97,10 @@
     },
     "api/cron-yedek.js": {
       "maxDuration": 60
+    },
+    "api/teklif-talebi.js": {
+      "includeFiles": "urun*/**",
+      "maxDuration": 60
     }
   },
   "crons": [

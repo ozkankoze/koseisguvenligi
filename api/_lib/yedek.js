@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { one, all, tx, veritabaniOrtami } from './db.js';
 import { HttpError } from './valid.js';
 
-export const TABLOLAR = ['settings', 'counters', 'customers', 'contact_log', 'images', 'quotes', 'quote_items', 'quote_events', 'requests', 'request_lines', 'kb_overrides', 'kb_state', 'kb_changes', 'learned_matches', 'documents', 'audit_log'];
+export const TABLOLAR = ['settings', 'counters', 'customers', 'contact_log', 'images', 'quotes', 'quote_items', 'quote_events', 'requests', 'request_lines', 'kb_overrides', 'kb_state', 'kb_changes', 'learned_matches', 'documents', 'request_files', 'audit_log'];
 const SAKLA = { otomatik: 14, elle: 10, geri_yukleme_oncesi: 5 };
 const MAKS_ACIK = 300 * 1024 * 1024;
 
@@ -17,6 +17,9 @@ export async function yedekVerisi({ dosyalar = true } = {}, db = { all }) {
     let rows = await db.all(`SELECT * FROM ${t} ORDER BY 1`);
     if (t === 'requests') rows = rows.map(r => ({ ...r, file_data: dosyalar && r.file_data ? r.file_data.toString('base64') : null }));
     if (t === 'images') rows = rows.map(r => ({ ...r, data: r.data.toString('base64') }));
+    // diğer ikili (bytea) alanlar: {$b64} olarak taşınır (aksi halde JSON'da bayt dizisine dönüşür)
+    rows = rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Buffer.isBuffer(v) ? { $b64: v.toString('base64') } : v])));
+    if (t === 'request_files' && !dosyalar) rows = [];
     data.tables[t] = rows;
   }
   // Kullanıcılar şifre özeti olmadan yedeklenir; geri yüklemede mevcut kullanıcılar korunur.
@@ -64,6 +67,10 @@ export async function geriYukle(d, { capraz = false } = {}) {
         if (t === 'quotes') { row.superseded_by = null; row.parent_id = null; }
         if (t === 'requests' && row.file_data) row.file_data = Buffer.from(row.file_data, 'base64');
         if (t === 'images') row.data = Buffer.from(row.data || '', 'base64');
+        for (const [k, v] of Object.entries(row)) {
+          if (v && typeof v === 'object' && typeof v.$b64 === 'string') row[k] = Buffer.from(v.$b64, 'base64');
+          else if (v && typeof v === 'object' && v.type === 'Buffer' && Array.isArray(v.data)) row[k] = Buffer.from(v.data);   // eski yedeklerle uyum
+        }
         const use = cols.filter(c => c.column_name in row);
         await db.q(`INSERT INTO ${t}(${use.map(c => c.column_name).join(',')}) VALUES (${use.map((_, i) => '$' + (i + 1)).join(',')})`,
           use.map(c => { const val = row[c.column_name]; return val !== null && typeof val === 'object' && !Buffer.isBuffer(val) && !(val instanceof Date) ? JSON.stringify(val) : val; }));
