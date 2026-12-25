@@ -7,8 +7,17 @@ import hashlib, pathlib, re
 KOK = pathlib.Path(__file__).resolve().parent.parent
 SAYFALAR = [KOK / 'index.html', KOK / 'teklif-al' / 'index.html']
 
+# Google Ads dönüşüm etiketi (AW-18368487204/<ETİKET>). Boşken dönüşüm gönderilmez.
+# Yalnızca çerez onayı veren ziyaretçide, yalnızca "talep gönderildi" olayı gider; müşteri bilgisi/belgesi gönderilmez.
+ADS_DONUSUM = ''
+# Açık rıza bölümü: KVKK uzmanı, işlemenin açık rızaya dayanması GEREKTİĞİNE karar verirse True yapılır.
+# Kurul İlke Kararı 2026/347: başka hukuki sebebe dayanılıyorsa açık rıza metni sunulmamalıdır; bu nedenle varsayılan kapalı.
+ACIK_RIZA = False
+ACIK_RIZA_METNI = ('<b>Açık rıza (isteğe bağlı):</b> [UZMAN METNİ — işleme amacı ve aktarım burada açıkça yazılmalı]. '
+                   'Rıza vermemeniz talebinizin alınmasını etkilemez; rızanızı dilediğiniz zaman geri alabilirsiniz.')
+
 FORM = '''<!--talep-form-->
-<form class="tf" id="talepForm" novalidate data-talep>
+<form class="tf" id="talepForm" novalidate data-talep data-ads="{ADS}">
 <div class="tf-drop" id="tfDrop">
 <input class="vh" id="tfDosya" type="file" multiple accept=".pdf,.xlsx,.csv,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/jpeg,image/png,image/webp">
 <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>
@@ -25,7 +34,8 @@ FORM = '''<!--talep-form-->
 <div class="tf-f tf-tam"><label for="tfAciklama">Açıklama <small>(isteğe bağlı: teslim yeri, istenen tarih, marka/model)</small></label><textarea id="tfAciklama" name="aciklama" rows="3" maxlength="3000"></textarea></div>
 </div>
 <div class="tf-hp" aria-hidden="true"><label for="tfWeb">Web sitesi</label><input id="tfWeb" name="web" tabindex="-1" autocomplete="off"></div>
-<label class="tf-kvkk"><input type="checkbox" id="tfKvkk" name="kvkk" required> <span><a href="/kvkk/" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>'ni okudum; talebimin ve yüklediğim belgelerin teklif hazırlamak amacıyla işlenmesini kabul ediyorum.</span></label>
+<label class="tf-kvkk"><input type="checkbox" id="tfKvkk" name="kvkk" required> <span>Teklif talebine ilişkin <a href="/kvkk/#teklif-talebi" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>'ni okudum ve bilgi edindim.</span></label>
+{ACIK_RIZA}
 <p class="tf-hata" id="tfHata" role="alert" hidden></p>
 <div class="tf-gonder"><button class="btn red" type="submit" id="tfBtn">Teklif talebini gönder</button>
 <div class="tf-ilerleme" id="tfIlerleme" hidden><span><i id="tfBar"></i></span><small id="tfDurum">Yükleniyor…</small></div></div>
@@ -46,11 +56,18 @@ def ozet(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()[:8]
 
 
+def form_html():
+    riza = ('<div class="tf-riza"><p class="tf-riza-b">Açık Rıza Beyanı</p><label class="tf-kvkk"><input type="checkbox" id="tfRiza" name="acik_riza"> '
+            f'<span>{ACIK_RIZA_METNI}</span></label></div>') if ACIK_RIZA else ''
+    return FORM.replace('{ACIK_RIZA}\n', riza + ('\n' if riza else '')).replace('{ADS}', ADS_DONUSUM)
+
+
 def main():
     css, js = ozet(KOK / 'assets' / 'talep.css'), ozet(KOK / 'assets' / 'talep.js')
+    form = form_html()
     for s in SAYFALAR:
         t = s.read_text(encoding='utf-8')
-        t2 = re.sub(r'<!--talep-form-->.*?<!--/talep-form-->', lambda m: FORM, t, flags=re.S)
+        t2 = re.sub(r'<!--talep-form-->.*?<!--/talep-form-->', lambda m: form, t, flags=re.S)
         t2 = re.sub(r'/assets/talep\.css\?v=[0-9a-f]+', f'/assets/talep.css?v={css}', t2)
         t2 = re.sub(r'/assets/talep\.js\?v=[0-9a-f]+', f'/assets/talep.js?v={js}', t2)
         if '<!--talep-form-->' not in t2:

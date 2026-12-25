@@ -110,10 +110,6 @@ export function refUret(t = new Date()) {
   return `KT-${g}-${k}`;
 }
 
-function zamanAsimi(p, ms) {
-  let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('zaman aşımı')), ms); })]).finally(() => clearTimeout(t));
-}
-
 /** Talebi doğrular, analiz eder ve kaydeder. Dönüş: { ref } (müşteriye yalnızca bu gösterilir) */
 export async function webTalebiKaydet({ form, sepet, dosyalar }, { ipHash, userAgent } = {}) {
   const k = formDogrula(form);
@@ -133,20 +129,30 @@ export async function webTalebiKaydet({ form, sepet, dosyalar }, { ipHash, userA
     const mevcut = ad.toLowerCase().split('.').pop();
     if (!(mevcut === uz || (tur === 'jpg' && mevcut === 'jpeg') || (tur === 'csv' && ['txt', 'tsv'].includes(mevcut)))) ad = `${ad.replace(/\.[a-z0-9]{1,5}$/i, '')}.${uz}`;
     return { ...f, ad, tur, mime: UZ[tur], sira: i + 1, sha: crypto.createHash('sha256').update(f.data).digest('hex') };
-  });
+  }).filter((f, i, a) => a.findIndex(x => x.sha === f.sha) === i)   // aynı dosya iki kez seçildiyse bir kez saklanır
+    .map((f, i) => ({ ...f, sira: i + 1 }));
+
+  // tekrarlanan gönderim (çift tıklama, sayfa yenileme, yeniden deneme): aynı içerik 30 dk içinde ikinci kez kaydedilmez
+  const parmak = crypto.createHash('sha256').update(JSON.stringify([k.eposta, k.telefon.replace(/\D/g, '').slice(-10), k.firma.toLocaleLowerCase('tr'), k.aciklama,
+    turlu.map(f => f.sha).sort(), sepetTemiz.map(i => [i.kod, i.adet, i.not]).sort()])).digest('hex').slice(0, 40);
+  const onceki = await one(`SELECT ref_no FROM requests WHERE channel='web' AND contact->>'parmak'=$1 AND created_at > now() - interval '30 minutes' ORDER BY id LIMIT 1`, [parmak]);
+  if (onceki) return { ref: onceki.ref_no, tekrar: true };
 
   // analiz: mevcut teknik eşleştirme motoru
-  const { talepAnaliz, satirKaydi } = await import('./analiz.js');
+  const { izoleAnaliz } = await import('./izole.js');
   const { tabanGetir, kbSenkron } = await import('../bilgi/kb.js');
   const { ogrenmeHazirla } = await import('../bilgi/motor.js');
   await kbSenkron();
   const taban = await tabanGetir();
   const ogrenilen = ogrenmeHazirla(await all('SELECT * FROM learned_matches WHERE active'));
   const satirlar = []; const notlar = []; let belge = null; const yontem = []; const bolumler = [];
+  const bitis = Date.now() + 40000;   // toplam analiz bütçesi (Vercel süre sınırı 60 sn)
   for (const f of turlu) {
     if (!['pdf', 'xlsx', 'csv'].includes(f.tur)) { f.not = 'Görsel — yönetici tarafından incelenecek'; continue; }
+    const kalan = bitis - Date.now();
+    if (kalan < 3000) { f.not = 'Süre yetmediği için otomatik analiz yapılmadı — dosyayı açıp inceleyin'; notlar.push(`${f.ad}: otomatik analiz yapılmadı (süre)`); continue; }
     try {
-      const a = await zamanAsimi(talepAnaliz({ buf: f.data, ext: f.tur }, taban, { ogrenilen }), 20000);
+      const a = await izoleAnaliz({ buf: f.data, ext: f.tur }, taban, ogrenilen, { sureMs: Math.min(25000, kalan) });
       for (const s of a.satirlar) satirlar.push({ s, dosya: f.ad });
       f.satir = a.satirlar.length;
       if (!a.satirlar.length) f.not = f.tur === 'pdf' ? 'Ürün satırı okunamadı (taranmış belge olabilir) — dosyayı açıp inceleyin veya panelden OCR ile yükleyin' : 'Ürün satırı bulunamadı — dosyayı açıp inceleyin';
@@ -156,13 +162,13 @@ export async function webTalebiKaydet({ form, sepet, dosyalar }, { ipHash, userA
       for (const u of a.uyarilar || []) notlar.push(`${f.ad}: ${typeof u === 'string' ? u : u.mesaj || JSON.stringify(u)}`);
     } catch (e) {
       f.not = 'Otomatik analiz yapılamadı — dosyayı açıp inceleyin';
-      notlar.push(`${f.ad}: otomatik analiz yapılamadı (${e.message === 'zaman aşımı' ? 'zaman aşımı' : 'okunamadı'})`);
+      notlar.push(`${f.ad}: otomatik analiz yapılamadı (${{ sure: 'zaman aşımı', bellek: 'dosya işlenemeyecek kadar karmaşık' }[e.kod] || 'okunamadı'})`);
     }
   }
   if (sepetTemiz.length) {
     const text = sepetTemiz.map(i => `${i.kod} ${i.ad}${i.not ? ` (${i.not})` : ''} ${i.adet} adet`).join('\n');
     try {
-      const a = await zamanAsimi(talepAnaliz({ text }, taban, { ogrenilen }), 15000);
+      const a = await izoleAnaliz({ text }, taban, ogrenilen, { sureMs: 15000 });
       for (const s of a.satirlar) satirlar.push({ s, dosya: 'Web sitesi teklif sepeti' });
       yontem.push(`teklif sepeti: ${sepetTemiz.length} ürün`);
     } catch { notlar.push('Teklif sepeti otomatik analiz edilemedi'); }
@@ -174,9 +180,12 @@ export async function webTalebiKaydet({ form, sepet, dosyalar }, { ipHash, userA
   const es = await one(`SELECT id, company, CASE WHEN lower(email)=$1 THEN 'e-posta' ELSE 'telefon' END neden FROM customers WHERE deleted_at IS NULL AND (lower(email)=$1
       OR (length($2) = 10 AND ($2 = right(regexp_replace(coalesce(phone,''), '\\D', '', 'g'), 10) OR $2 = right(regexp_replace(coalesce(whatsapp,''), '\\D', '', 'g'), 10))))
     ORDER BY (lower(email)=$1) DESC, id LIMIT 1`, [k.eposta, tel10]);
-  const contact = { ...k, kvkk_onay: new Date().toISOString(), tarayici: metin(userAgent, 160), sepet: sepetTemiz.length, eslesen_musteri: es ? { id: es.id, company: es.company, neden: es.neden } : null };
+  const contact = { ...k, kvkk_onay: new Date().toISOString(), acik_riza: form.acik_riza === true ? new Date().toISOString() : null, parmak, tarayici: metin(userAgent, 160), sepet: sepetTemiz.length, eslesen_musteri: es ? { id: es.id, company: es.company, neden: es.neden } : null };
 
   return tx(async db => {
+    await db.q('SELECT pg_advisory_xact_lock(hashtext($1))', [parmak]);
+    const ayni = await db.one(`SELECT ref_no FROM requests WHERE channel='web' AND contact->>'parmak'=$1 AND created_at > now() - interval '30 minutes' ORDER BY id LIMIT 1`, [parmak]);
+    if (ayni) return { ref: ayni.ref_no, tekrar: true };
     let ref, r;
     for (let i = 0; i < 5 && !r; i++) {
       ref = refUret();
@@ -207,6 +216,6 @@ export async function webTalebiKaydet({ form, sepet, dosyalar }, { ipHash, userA
     await db.q(`DELETE FROM web_submissions WHERE created_at < now() - interval '2 days'`);
     await db.q(`INSERT INTO audit_log(user_id,user_name,action,entity,entity_id,detail,ip) VALUES (NULL,'Web sitesi','web_talebi_alindi','talep',$1,$2,NULL)`,
       [String(r.id), JSON.stringify({ ref, dosya: turlu.length, satir: satirlar.length, sepet: sepetTemiz.length })]);
-    return { ref };
+    return { ref, id: r.id, firma: k.firma, yetkili: k.yetkili, dosyaSayisi: turlu.length, sepetSayisi: sepetTemiz.length, satirSayisi: satirlar.length };
   });
 }

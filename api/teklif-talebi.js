@@ -4,6 +4,8 @@ import { migrate } from './_lib/db.js';
 import { clientIp } from './_lib/auth.js';
 import { HttpError } from './_lib/valid.js';
 import { govdeCoz, webTalebiKaydet, ipOzeti, hizSiniri, LIMIT } from './_lib/talep/web.js';
+import { yoneticiyeBildir } from './_lib/bildirim.js';
+import { q } from './_lib/db.js';
 
 async function hamGovde(req) {
   if (Buffer.isBuffer(req.body)) { if (req.body.length > LIMIT.toplam) throw new HttpError(413, 'Dosyalar toplamda 4 MB sınırını aşıyor.'); return req.body; }
@@ -35,15 +37,22 @@ export default async function handler(req, res) {
     if (!String(req.headers['content-type'] || '').startsWith('application/octet-stream')) throw new HttpError(415, 'Geçersiz istek.');
     const uzunluk = Number(req.headers['content-length'] || 0);
     if (uzunluk > LIMIT.toplam) throw new HttpError(413, 'Dosyalar toplamda 4 MB sınırını aşıyor.');
+    const ham = await hamGovde(req);          // gövde sınırı veritabanına dokunmadan önce uygulanır
+    const govde = govdeCoz(ham);
     await migrate();
     const ipHash = ipOzeti(clientIp(req));
     await hizSiniri(ipHash);
-    const govde = govdeCoz(await hamGovde(req));
     const sonuc = await webTalebiKaydet(govde, { ipHash, userAgent: req.headers['user-agent'] });
+    if (!sonuc.tekrar) {
+      // yöneticiye bildirim (yalnızca ortam değişkenindeki adres(ler)e; müşteriye hiçbir şey gönderilmez). Hata talebi etkilemez.
+      const b = await yoneticiyeBildir(sonuc);
+      await q(`INSERT INTO audit_log(user_id,user_name,action,entity,entity_id,detail) VALUES (NULL,'Web sitesi',$1,'talep',$2,$3)`,
+        [b.durum === 'gonderildi' ? 'web_talebi_bildirildi' : b.durum === 'ayarsiz' ? 'web_talebi_bildirim_ayarsiz' : 'web_talebi_bildirim_hatasi', String(sonuc.id), JSON.stringify({ ref: sonuc.ref, ...b })]).catch(() => {});
+    }
     gonder(200, { ok: true, ref: sonuc.ref });
   } catch (e) {
     if (e instanceof HttpError) return gonder(e.status, { error: e.message, fields: e.fields });
-    if (e?.status === 503) return gonder(503, { error: 'Şu anda talep alınamıyor. Lütfen telefon veya WhatsApp ile ulaşın.' });
+    if (e?.status === 503) { if (e.ortam) console.error('[teklif-talebi] ortam:', e.message); return gonder(503, { error: 'Şu anda talep alınamıyor. Lütfen telefon veya WhatsApp ile ulaşın.' }); }
     console.error('[teklif-talebi]', e);
     gonder(500, { error: 'Talep gönderilemedi. Lütfen tekrar deneyin veya telefonla ulaşın.' });
   }

@@ -93,7 +93,7 @@ f.addEventListener('submit',async e=>{
  const sp=$('tfSepetEkle').checked?sepet().slice(0,100).map(i=>({code:i.code,name:i.name,q:i.q,note:i.note})):[];
  if(!gecerli.length&&!sp.length)return hata('Lütfen talep listenizi (PDF, Excel) veya ürün fotoğrafını yükleyin.');
  const top=gecerli.reduce((s,d)=>s+d.blob.size,0);if(top>MAXT)return hata('Dosyalar toplamda 4 MB sınırını aşıyor. Bazılarını kaldırın veya daha küçük dosya gönderin.');
- const form={firma:$('tfFirma').value.trim(),yetkili:$('tfYetkili').value.trim(),telefon:$('tfTel').value.trim(),eposta:$('tfEposta').value.trim(),aciklama:$('tfAciklama').value.trim(),kvkk:$('tfKvkk').checked,web:$('tfWeb').value,t0};
+ const form={firma:$('tfFirma').value.trim(),yetkili:$('tfYetkili').value.trim(),telefon:$('tfTel').value.trim(),eposta:$('tfEposta').value.trim(),aciklama:$('tfAciklama').value.trim(),kvkk:$('tfKvkk').checked,acik_riza:!!($('tfRiza')&&$('tfRiza').checked),web:$('tfWeb').value,t0};
  const bas=new TextEncoder().encode(JSON.stringify({form,sepet:sp,files:gecerli.map(d=>({name:d.ad,size:d.blob.size}))}));
  const n=new Uint8Array(4);new DataView(n.buffer).setUint32(0,bas.length);
  const govde=new Blob([n,bas,...gecerli.map(d=>d.blob)]);
@@ -119,8 +119,34 @@ function basarili(ref){
  $('tfWa').href='https://wa.me/905422371283?text='+encodeURIComponent(`Merhaba, web sitenizden ${ref} referans numaralı teklif talebini gönderdim.`);
  f.hidden=true;const ok=$('tfOk');ok.hidden=false;ok.focus();ok.scrollIntoView({block:'center',behavior:'smooth'});
  dosyalar.forEach(d=>d.url&&URL.revokeObjectURL(d.url));dosyalar=[];ciz();
- try{window.gtag&&gtag('event','teklif_talebi_gonderildi',{kanal:'web_form'})}catch(e){}
+ donusum();
 }
+/* Google Ads dönüşümü: yalnızca çerez onayı verilmişse ve etiket tanımlıysa; yalnızca "talep gönderildi" olayı.
+   Müşteri adı, firma, telefon, e-posta, referans numarası veya belge reklam sistemine GÖNDERİLMEZ. */
+function donusum(){
+ const l=f.dataset.ads;let c=null;try{c=localStorage.getItem('koseCerez')}catch(e){}
+ if(!l||c!=='1'||typeof window.gtag!=='function')return;
+ try{gtag('event','conversion',{send_to:'AW-18368487204/'+l})}catch(e){}
+}
+
+/* mobil: yazarken alt menü ve çerez bildirimi alanı kapatmasın; odaklanan alan görünür alana kaydırılır */
+const YAZ='input:not([type=checkbox]):not([type=file]):not([type=hidden]),textarea';
+let yazT;
+f.addEventListener('focusin',e=>{
+ if(e.target.matches(YAZ)){clearTimeout(yazT);document.body.classList.add('tf-yaz')}
+ setTimeout(()=>gorunurYap(e.target),320);
+});
+f.addEventListener('focusout',e=>{if(e.target.matches(YAZ)){clearTimeout(yazT);yazT=setTimeout(()=>{if(!f.contains(document.activeElement)||!document.activeElement.matches(YAZ))document.body.classList.remove('tf-yaz')},150)}});
+function gorunurYap(el){
+ if(!el||!el.getBoundingClientRect)return;
+ const hedef=el.type==='checkbox'?el.closest('label')||el:el;
+ const vv=window.visualViewport;let alt=vv?vv.height+vv.offsetTop:innerHeight,ust=0;
+ for(const s of ['#cerez','.mbar']){const o=document.querySelector(s);if(!o)continue;const r=o.getBoundingClientRect();if(r.height&&getComputedStyle(o).display!=='none'&&getComputedStyle(o).visibility!=='hidden')alt=Math.min(alt,r.top)}
+ const h=document.querySelector('header.site');if(h){const r=h.getBoundingClientRect();if(getComputedStyle(h).position!=='static'&&r.top<=0)ust=Math.max(ust,r.bottom)}
+ const r=hedef.getBoundingClientRect();
+ if(r.bottom>alt-12)scrollBy({top:r.bottom-(alt-12),behavior:'smooth'});else if(r.top<ust+8)scrollBy({top:r.top-(ust+8),behavior:'smooth'});
+}
+
 $('tfKopya').addEventListener('click',async()=>{const b=$('tfKopya');try{await navigator.clipboard.writeText($('tfRef').textContent);b.textContent='Kopyalandı'}catch(e){b.textContent='Seçip kopyalayın'}setTimeout(()=>b.textContent='Kopyala',2000)});
 $('tfYeni').addEventListener('click',()=>{$('tfOk').hidden=true;f.hidden=false;$('tfAciklama').value='';$('tfKvkk').checked=false;sepetGoster();$('tfDosya').focus()});
 })();

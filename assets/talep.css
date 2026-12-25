@@ -71,6 +71,15 @@
 .hero .cta .btn.up{background:#fff;border-color:var(--ink);color:var(--ink)}
 .hero .cta .btn.up:hover{background:var(--alt)}
 @media(max-width:900px){.talep .wrap{grid-template-columns:minmax(0,1fr)}}
+.tf-riza{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.tf-riza-b{font-weight:700;font-size:14px;margin:0 0 4px}
+/* mobil: sabit üst menü, alt menü ve çerez bildirimi formu örtmesin */
+.tf :is(input,textarea,button,label,.tf-drop){scroll-margin:96px 0 104px}
+@media(max-width:760px){
+body.tf-yaz .mbar,body.tf-yaz #cerez,body.tf-yaz .wa{display:none!important}
+body:has(#cerez) .tf :is(input,textarea,button,label,.tf-drop),body:has(#cerez) .tf-ok :is(button,a){scroll-margin-bottom:300px}
+.talep{padding-bottom:calc(32px + env(safe-area-inset-bottom,0px))}
+}
 @media(max-width:600px){
 .tf-grid{grid-template-columns:minmax(0,1fr)}
 .tf-gonder .btn{width:100%;min-width:0}

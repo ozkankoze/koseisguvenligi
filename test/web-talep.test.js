@@ -109,10 +109,10 @@ test('spam ve güvenlik: tuzak alan, hızlı gönderim, KVKK, başka köken, ba�
 });
 
 test('hız sınırı: aynı IP saatte 5 talep; IP adresi açık olarak saklanmaz', async () => {
-  for (let i = 0; i < 4; i++) assert.equal((await gonder(govde(FORM, [png]), { ip: '10.0.2.1' })).status, 200);
-  assert.equal((await gonder(govde(FORM, [png]), { ip: '10.0.2.1' })).status, 200);
-  const r6 = await gonder(govde(FORM, [png]), { ip: '10.0.2.1' }); assert.equal(r6.status, 429);
-  assert.equal((await gonder(govde(FORM, [png]), { ip: '10.0.2.2' })).status, 200, 'başka IP etkilenmez');
+  const F2 = i => ({ ...FORM, aciklama: 'Talep ' + i });   // her biri farklı içerik (aynı içerik tekrar kaydedilmez)
+  for (let i = 0; i < 5; i++) assert.equal((await gonder(govde(F2(i), [png]), { ip: '10.0.2.1' })).status, 200);
+  const r6 = await gonder(govde(F2(6), [png]), { ip: '10.0.2.1' }); assert.equal(r6.status, 429);
+  assert.equal((await gonder(govde(F2(7), [png]), { ip: '10.0.2.2' })).status, 200, 'başka IP etkilenmez');
   const s = (await raw.query('SELECT ip_hash FROM web_submissions')).rows;
   assert.ok(s.every(x => /^[0-9a-f]{32}$/.test(x.ip_hash) && !x.ip_hash.includes('10.0')));
   assert.equal((await raw.query(`SELECT count(*)::int n FROM audit_log WHERE ip LIKE '10.0%'`)).rows[0].n, 0);

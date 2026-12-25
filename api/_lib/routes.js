@@ -2,7 +2,8 @@ import { q, one, all, tx } from './db.js';
 import { V, HttpError, vergiNoGecerli } from './valid.js';
 import { login, logout, hashPassword, verifyPassword, passwordProblem, dropOtherSessions } from './auth.js';
 import { urunKopyasi, kodBul, katalogListesi } from './katalog.js';
-import { yedekVerisi, sikistir, ac, anlikYedek, geriYukle } from './yedek.js';
+import { yedekVerisi, sikistir, ac, anlikYedek, geriYukle, refCoz, PARCA, YUKLEME_PARCA } from './yedek.js';
+import nodeCrypto from 'node:crypto';
 import { veritabaniOrtami } from './db.js';
 import { gorselKaydet, katalogGorseli, katalogYoluGecerli, mimeBul } from './gorsel.js';
 import { hesapla, DURUMLAR, ACIK_DURUMLAR, PARA_BIRIMLERI, STOK_KODLARI, STOK_TEYITLI } from '../../yonetim/js/hesap.js';
@@ -10,6 +11,16 @@ import { hesapla, DURUMLAR, ACIK_DURUMLAR, PARA_BIRIMLERI, STOK_KODLARI, STOK_TE
 const DURUM_KODLARI = DURUMLAR.map(d => d[0]);
 const BUGUN = `(now() AT TIME ZONE 'Europe/Istanbul')::date`;
 const ILETISIM_TURLERI = ['telefon', 'whatsapp', 'eposta', 'toplanti', 'ziyaret', 'not'];
+
+const yedekAdi = tarih => `kose-yonetim-yedek-${tarih.toISOString().slice(0, 16).replace(/[-:T]/g, '')}.json.gz`;
+async function yedekHazirla(id, dosyalar) {
+  if (id) {
+    const b = await one('SELECT data, created_at, refs FROM backups WHERE id=$1', [id]);
+    if (!b) throw new HttpError(404, 'Yedek bulunamadı.');
+    return { gz: b.refs?.length ? sikistir(await refCoz(ac(b.data))) : b.data, tarih: new Date(b.created_at) };
+  }
+  return { gz: sikistir(await yedekVerisi({ dosyalar })), tarih: new Date() };
+}
 
 export const VARSAYILAN_AYARLAR = {
   firma: {
@@ -1011,9 +1022,10 @@ export const ROUTES = {
   // Yedekleme
   'GET backups': { fn: async ctx => {
     yoneticiMi(ctx);
-    const rows = await all(`SELECT b.id, b.kind, b.size, b.counts, b.created_at, u.name AS user_name FROM backups b LEFT JOIN users u ON u.id=b.created_by ORDER BY b.created_at DESC, b.id DESC`);
+    const rows = await all(`SELECT b.id, b.kind, b.size, b.counts, b.created_at, u.name AS user_name, (SELECT coalesce(sum(x.size),0)::bigint FROM backup_blobs x WHERE x.sha256 = ANY(b.refs)) dosya_boyut FROM backups b LEFT JOIN users u ON u.id=b.created_by ORDER BY b.created_at DESC, b.id DESC`);
     const indirme = await one(`SELECT max(at) at FROM audit_log WHERE action='yedek_indirildi'`);
-    return { rows, son_indirme: indirme?.at || null, ortam: await veritabaniOrtami() };
+    const depo = await one(`SELECT (SELECT coalesce(sum(size),0)::bigint FROM backups) yedek, (SELECT coalesce(sum(size),0)::bigint FROM backup_blobs) dosya`);
+    return { rows, son_indirme: indirme?.at || null, ortam: await veritabaniOrtami(), depo };
   } },
   'POST backup.snapshot': { fn: async ctx => {
     yoneticiMi(ctx);
@@ -1021,23 +1033,60 @@ export const ROUTES = {
     await audit(ctx, 'yedek_alindi', 'yedek', r.id, { kind: 'elle', size: r.size });
     return r;
   } },
+  // Tek parça indirme (küçük yedekler ve geriye uyumluluk). Vercel yanıt sınırı nedeniyle büyük yedekler parçalı indirilir.
   'GET backup.export': { raw: true, fn: async ctx => {
     yoneticiMi(ctx);
     const v = new V(ctx.query); const id = v.int('id'); v.done();
-    let gz, tarih;
-    if (id) {
-      const b = await one('SELECT data, created_at FROM backups WHERE id=$1', [id]);
-      if (!b) throw new HttpError(404, 'Yedek bulunamadı.');
-      gz = b.data; tarih = new Date(b.created_at);
-    } else {
-      gz = sikistir(await yedekVerisi({ dosyalar: ctx.query.files !== '0' })); tarih = new Date();
-    }
+    const { gz, tarih } = await yedekHazirla(id, ctx.query.files !== '0');
+    if (gz.length > 4 * 1024 * 1024) throw new HttpError(413, 'Yedek tek parça indirilemeyecek kadar büyük; panelden "İndir" düğmesini kullanın (parçalı indirme).');
     await audit(ctx, 'yedek_indirildi', 'yedek', id || null, { boyut: gz.length });
-    const name = `kose-yonetim-yedek-${tarih.toISOString().slice(0, 16).replace(/[-:T]/g, '')}.json.gz`;
     ctx.res.statusCode = 200;
     ctx.res.setHeader('Content-Type', 'application/gzip');
-    ctx.res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    ctx.res.setHeader('Content-Disposition', `attachment; filename="${yedekAdi(tarih)}"`);
+    ctx.res.setHeader('Cache-Control', 'private, no-store');
     ctx.res.end(gz);
+  } },
+  // Parçalı indirme: 1) hazırla (yedek oluşturulur, geçici olarak saklanır)  2) parçaları sırayla al  3) tarayıcı birleştirip SHA-256 doğrular
+  'POST backup.export.prepare': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const id = ctx.body.id ? idAl(ctx.body) : null;
+    const { gz, tarih } = await yedekHazirla(id, true);
+    await q(`DELETE FROM backup_transfers WHERE created_at < now() - interval '1 hour' OR (user_id=$1 AND kind='indirme')`, [ctx.user.id]);
+    const token = nodeCrypto.randomBytes(18).toString('base64url');
+    const ozet = nodeCrypto.createHash('sha256').update(gz).digest('hex');
+    await q(`INSERT INTO backup_transfers(token, kind, user_id, name, size, sha256, data) VALUES ($1,'indirme',$2,$3,$4,$5,$6)`, [token, ctx.user.id, yedekAdi(tarih), gz.length, ozet, gz]);
+    await audit(ctx, 'yedek_indirildi', 'yedek', id || null, { boyut: gz.length, parcali: true });
+    return { token, name: yedekAdi(tarih), size: gz.length, sha256: ozet, parca: Math.ceil(gz.length / PARCA), parca_boyut: PARCA };
+  } },
+  'GET backup.export.part': { raw: true, fn: async ctx => {
+    yoneticiMi(ctx);
+    const token = String(ctx.query.token || ''); const i = Number(ctx.query.i);
+    if (!/^[\w-]{20,40}$/.test(token) || !Number.isInteger(i) || i < 0 || i > 10000) throw new HttpError(400, 'Geçersiz istek.');
+    const r = await one(`SELECT substring(data from $3::int for $4::int) parca FROM backup_transfers WHERE token=$1 AND user_id=$2 AND kind='indirme' AND created_at > now() - interval '1 hour'`,
+      [token, ctx.user.id, i * PARCA + 1, PARCA]);
+    if (!r) throw new HttpError(404, 'İndirme süresi doldu; tekrar deneyin.');
+    ctx.res.statusCode = 200;
+    ctx.res.setHeader('Content-Type', 'application/octet-stream');
+    ctx.res.setHeader('Cache-Control', 'private, no-store');
+    ctx.res.end(r.parca);
+  } },
+  // Parçalı yükleme (geri yükleme dosyası): her parça ≤ 2,5 MB (base64)
+  'POST backup.upload.part': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const i = Number(ctx.body.i), n = Number(ctx.body.n);
+    if (!Number.isInteger(i) || !Number.isInteger(n) || n < 1 || n > 400 || i < 0 || i >= n || typeof ctx.body.data !== 'string') throw new HttpError(400, 'Geçersiz parça.');
+    const data = Buffer.from(ctx.body.data, 'base64');
+    if (!data.length || data.length > YUKLEME_PARCA) throw new HttpError(413, 'Parça çok büyük.');
+    let token = ctx.body.token;
+    if (i === 0) {
+      await q(`DELETE FROM backup_transfers WHERE created_at < now() - interval '1 hour' OR (user_id=$1 AND kind='yukleme')`, [ctx.user.id]);
+      token = nodeCrypto.randomBytes(18).toString('base64url');
+      await q(`INSERT INTO backup_transfers(token, kind, user_id, size) VALUES ($1,'yukleme',$2,$3)`, [token, ctx.user.id, n]);
+    } else if (!/^[\w-]{20,40}$/.test(String(token)) || !await one(`SELECT 1 FROM backup_transfers WHERE token=$1 AND user_id=$2 AND kind='yukleme' AND created_at > now() - interval '1 hour'`, [token, ctx.user.id])) {
+      throw new HttpError(404, 'Yükleme oturumu bulunamadı; baştan deneyin.');
+    }
+    await q(`INSERT INTO backup_upload_parts(token, i, data) VALUES ($1,$2,$3) ON CONFLICT (token, i) DO UPDATE SET data=EXCLUDED.data`, [token, i, data]);
+    return { token, i };
   } },
   'POST backup.import': { fn: async ctx => {
     yoneticiMi(ctx);
@@ -1047,12 +1096,21 @@ export const ROUTES = {
       const b = await one('SELECT data FROM backups WHERE id=$1', [Number(ctx.body.snapshot_id)]);
       if (!b) throw new HttpError(404, 'Yedek bulunamadı.');
       d = ac(b.data);
+    } else if (typeof ctx.body.upload === 'string') {
+      const t = await one(`SELECT size FROM backup_transfers WHERE token=$1 AND user_id=$2 AND kind='yukleme'`, [ctx.body.upload, ctx.user.id]);
+      if (!t) throw new HttpError(404, 'Yükleme bulunamadı; dosyayı tekrar seçin.');
+      const parcalar = await all('SELECT i, data FROM backup_upload_parts WHERE token=$1 ORDER BY i', [ctx.body.upload]);
+      if (parcalar.length !== Number(t.size) || parcalar.some((p, k) => p.i !== k)) throw new HttpError(400, 'Yedek dosyası eksik yüklendi; tekrar deneyin.');
+      const buf = Buffer.concat(parcalar.map(p => p.data));
+      if (nodeCrypto.createHash('sha256').update(buf).digest('hex') !== String(ctx.body.sha256 || '')) throw new HttpError(400, 'Yüklenen dosya doğrulanamadı (SHA-256 uyuşmuyor); tekrar deneyin.');
+      d = ac(buf);
     } else if (typeof ctx.body.gz === 'string') {
       d = ac(Buffer.from(ctx.body.gz, 'base64'));
     } else d = ctx.body.data;
     if (!d || d.format !== 'kose-yonetim-yedek') throw new HttpError(400, 'Geçerli bir yedek dosyası değil.');
     const once = await anlikYedek('geri_yukleme_oncesi', ctx.user.id);
     const counts = await geriYukle(d, { capraz: ctx.body.capraz_onay === true });
+    if (typeof ctx.body.upload === 'string') await q('DELETE FROM backup_transfers WHERE token=$1', [ctx.body.upload]);
     await audit(ctx, 'yedek_geri_yuklendi', 'yedek', ctx.body.snapshot_id || null, { ...counts, onceki_yedek: once.id, yedek_tarihi: d.created_at });
     return { ok: true, counts, onceki_yedek: once.id };
   } },

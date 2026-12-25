@@ -12,6 +12,7 @@
     "katalog:kontrol": "node tools/katalog-kontrol.mjs"
   },
   "dependencies": {
+    "nodemailer": "^11.2.0",
     "pdfjs-dist": "^4.10.38",
     "pg": "^8.13.1"
   }

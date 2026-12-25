@@ -6,9 +6,22 @@ pg.types.setTypeParser(1082, v => v);
 pg.types.setTypeParser(20, v => Number(v));
 
 let pool;
+// Hangi bağlantı adresi kullanılacak? Üretim dağıtımı: DATABASE_URL. Önizleme / geliştirme dağıtımı (Vercel):
+// yalnızca PREVIEW_DATABASE_URL; DATABASE_URL (üretim) önizlemede HİÇBİR koşulda kullanılmaz.
+const dbAnahtar = u => { try { const x = new URL(u); return `${x.hostname.replace(/-pooler(?=\.)/, '')}/${x.pathname.replace(/^\//, '')}`.toLowerCase(); } catch { return String(u); } };
+export function baglantiAdresi(env = process.env) {
+  const vercelde = env.VERCEL === '1' || !!env.VERCEL_ENV;
+  if (!vercelde || env.VERCEL_ENV === 'production') return env.DATABASE_URL;
+  const url = env.PREVIEW_DATABASE_URL;
+  if (!url) throw Object.assign(new Error('Önizleme ortamında veritabanı kapalı (PREVIEW_DATABASE_URL tanımlı değil). Üretim veritabanı önizlemede kullanılamaz.'), { status: 503, ortam: true });
+  if (env.DATABASE_URL && dbAnahtar(url) === dbAnahtar(env.DATABASE_URL)) {
+    throw Object.assign(new Error('PREVIEW_DATABASE_URL üretim veritabanını gösteriyor; bağlantı reddedildi.'), { status: 503, ortam: true });
+  }
+  return url;
+}
 export function getPool() {
   if (!pool) {
-    const url = process.env.DATABASE_URL;
+    const url = baglantiAdresi();
     if (!url) throw Object.assign(new Error('DATABASE_URL tanımlı değil'), { status: 503 });
     const local = /@(localhost|127\.0\.0\.1)|host=\/|\?host=/.test(url);
     pool = new pg.Pool({
@@ -48,7 +61,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -358,6 +371,12 @@ CREATE TABLE IF NOT EXISTS web_submissions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS web_submissions_ip ON web_submissions(ip_hash, created_at);
+-- yedeklerdeki büyük ikili alanlar (dosyalar) içerik özetine göre tek kopya saklanır
+ALTER TABLE backups ADD COLUMN IF NOT EXISTS refs text[] NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS backup_blobs (sha256 text PRIMARY KEY, data bytea NOT NULL, size int NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+-- parçalı yedek indirme / yükleme (Vercel istek-yanıt sınırı 4,5 MB); 1 saat sonra silinir
+CREATE TABLE IF NOT EXISTS backup_transfers (token text PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('indirme','yukleme')), user_id int, name text, size bigint, sha256 text, data bytea, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS backup_upload_parts (token text NOT NULL REFERENCES backup_transfers(token) ON DELETE CASCADE, i int NOT NULL, data bytea NOT NULL, PRIMARY KEY (token, i));
 `;
 
 // Test / üretim ayrımı: veritabanı ilk kullanıldığı ortamla etiketlenir. Önizleme (test) dağıtımı üretim
@@ -371,6 +390,14 @@ export async function ortamKontrol() {
     throw Object.assign(new Error(`Veritabanı "${r.value}" ortamına ait; bu dağıtım "${ist}" ortamı.`), { status: 503, ortam: true });
   }
 }
+export async function ortamOnKontrol() {
+  const r = await one(`SELECT to_regclass('meta') IS NOT NULL var`);
+  if (!r.var) return;
+  const m = await one(`SELECT value FROM meta WHERE key='ortam'`);
+  if (m && m.value !== beklenenOrtam()) {
+    throw Object.assign(new Error(`Veritabanı "${m.value}" ortamına ait; bu dağıtım "${beklenenOrtam()}" ortamı. Hiçbir değişiklik yapılmadı.`), { status: 503, ortam: true });
+  }
+}
 export async function veritabaniOrtami() { return (await one(`SELECT value FROM meta WHERE key='ortam'`))?.value || null; }
 
 let migrated = null;
@@ -378,6 +405,7 @@ export const _sema = () => SCHEMA; // testler: betiğin tekrar çalıştırılab
 export function migrate() {
   if (!migrated) {
     migrated = (async () => {
+      await ortamOnKontrol(); // şemaya dokunmadan ÖNCE: başka ortamın veritabanıysa hiçbir değişiklik yapılmaz
       await q(SCHEMA);
       await ortamKontrol();
       await q(`INSERT INTO meta(key,value) VALUES('schema_version',$1)

@@ -41,11 +41,9 @@ function Kullanicilar({ me }) {
 }
 
 // Tarayıcıda gzip (yükleme sınırı aşılmasın)
-async function gzipB64(buf) {
+async function gzipBuf(buf) {
   const u8 = new Uint8Array(buf);
-  const gz = u8[0] === 0x1f && u8[1] === 0x8b ? u8 : new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-  let s = ''; for (let i = 0; i < gz.length; i += 0x8000) s += String.fromCharCode.apply(null, gz.subarray(i, i + 0x8000));
-  return { b64: btoa(s), boyut: gz.length };
+  return u8[0] === 0x1f && u8[1] === 0x8b ? buf : await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 }
 async function yedekOku(buf) {
   const u8 = new Uint8Array(buf);
@@ -56,30 +54,68 @@ const TUR_AD = { otomatik: 'Otomatik (günlük)', elle: 'Elle alındı', geri_yu
 const kb = n => n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 const gunOnce = t => t ? Math.floor((Date.now() - new Date(t)) / 864e5) : null;
 
+// Parçalı indirme / yükleme: Vercel tek istek/yanıt için 4,5 MB sınırı koyar; büyük yedekler parça parça aktarılır ve SHA-256 ile doğrulanır.
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+async function parcaliIndir(id, ilerleme) {
+  const p = await api('backup.export.prepare', { body: id ? { id } : {} });
+  const parcalar = [];
+  for (let i = 0; i < p.parca; i++) {
+    let r, deneme = 0;
+    while (true) {
+      r = await fetch(`/api/admin/?r=backup.export.part&token=${encodeURIComponent(p.token)}&i=${i}`, { credentials: 'same-origin' });
+      if (r.ok || ++deneme >= 3) break;
+      await new Promise(x => setTimeout(x, 800 * deneme));
+    }
+    if (!r.ok) throw new Error(`Yedek parçası indirilemedi (${i + 1}/${p.parca}). Tekrar deneyin.`);
+    parcalar.push(await r.arrayBuffer()); ilerleme?.(`${i + 1}/${p.parca}`);
+  }
+  const blob = new Blob(parcalar, { type: 'application/gzip' });
+  if (blob.size !== p.size || hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())) !== p.sha256) throw new Error('İndirilen yedek doğrulanamadı (boyut/SHA-256 uyuşmuyor). Tekrar deneyin.');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = p.name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return p;
+}
+async function parcaliYukle(gzBuf, ilerleme) {
+  const PARCA = 2.5 * 1024 * 1024, n = Math.ceil(gzBuf.byteLength / PARCA); let token;
+  for (let i = 0; i < n; i++) {
+    const dil = new Uint8Array(gzBuf, i * PARCA, Math.min(PARCA, gzBuf.byteLength - i * PARCA));
+    let s = ''; for (let k = 0; k < dil.length; k += 0x8000) s += String.fromCharCode.apply(null, dil.subarray(k, k + 0x8000));
+    token = (await api('backup.upload.part', { body: { token, i, n, data: btoa(s) } })).token; ilerleme?.(`${i + 1}/${n}`);
+  }
+  return { upload: token, sha256: hex(await crypto.subtle.digest('SHA-256', gzBuf)) };
+}
+
 function Yedek() {
   const inp = useRef();
   const { data, reload } = useApi('backups');
   const [busy, setBusy] = useState(false);
+  const [durum, setDurum] = useState('');
+  const indir = async id => {
+    setBusy(true);
+    try { const p = await parcaliIndir(id, x => setDurum(`İndiriliyor… ${x}`)); toast(`Yedek indirildi (${kb(p.size)}, doğrulandı)`, 'ok'); reload(); }
+    catch (e) { hataGoster(e); } finally { setBusy(false); setDurum(''); }
+  };
   const geriYukle = async (body, ozet, capraz) => {
     if (!await onayla({ title: 'Yedeği geri yükle', danger: true, ok: 'Geri yükle',
       text: `Mevcut müşteri, teklif ve talep kayıtları silinip yedekteki kayıtlarla değiştirilecek.\n\n${ozet}\n\nKullanıcı hesapları değişmez. İşlemden hemen önce mevcut durumun yedeği otomatik alınır; gerekirse ona geri dönebilirsiniz.` })) return;
     setBusy(true);
     try {
+      if (body.dosyaBuf) { const buf = body.dosyaBuf; body = await parcaliYukle(buf, x => setDurum(`Yükleniyor… ${x}`)); body.dosyaBuf = undefined; setDurum('Geri yükleniyor…'); }
       const r = await api('backup.import', { body: { ...body, confirm: 'GERİ YÜKLE', ...(capraz ? { capraz_onay: true } : {}) } });
       toast(`Yedek geri yüklendi (önceki durum #${r.onceki_yedek} olarak saklandı)`, 'ok'); reload();
     } catch (e) {
       if (e.status === 409 && !capraz && await onayla({ title: 'Farklı ortamdan yedek', danger: true, ok: 'Yine de yükle', text: e.message + '\n\nBu yedeği gerçekten bu veritabanına yüklemek istiyor musunuz?' })) { setBusy(false); return geriYukle(body, ozet, true); }
       hataGoster(e);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setDurum(''); }
   };
   const dosyadan = async file => {
     if (!file) return;
-    let d, gz;
-    try { const buf = await file.arrayBuffer(); d = await yedekOku(buf); gz = await gzipB64(buf); } catch { return toast('Dosya okunamadı', 'err'); }
+    let d, gzBuf;
+    try { const buf = await file.arrayBuffer(); d = await yedekOku(buf); gzBuf = await gzipBuf(buf); } catch { return toast('Dosya okunamadı', 'err'); }
     if (d?.format !== 'kose-yonetim-yedek') return toast('Geçerli bir yedek dosyası değil', 'err');
-    if (gz.boyut > 4.2 * 1048576) return toast('Yedek dosyası panelden yüklemek için çok büyük; veritabanı sağlayıcısının geri yükleme aracını kullanın.', 'err');
-    const n = Object.entries(d.tables || {}).filter(([k]) => ['customers', 'quotes', 'requests'].includes(k)).map(([k, v]) => `${{ customers: 'Müşteri', quotes: 'Teklif', requests: 'Talep' }[k]}: ${v.length}`).join(' · ');
-    geriYukle({ gz: gz.b64 }, `Yedek tarihi: ${zamanYaz(d.created_at)}\n${n}`);
+    const n = Object.entries(d.tables || {}).filter(([k]) => ['customers', 'quotes', 'requests', 'request_files'].includes(k)).map(([k, v]) => `${{ customers: 'Müşteri', quotes: 'Teklif', requests: 'Talep', request_files: 'Talep dosyası' }[k]}: ${v.length}`).join(' · ');
+    const tarih = d.created_at; d = null;
+    geriYukle({ dosyaBuf: gzBuf }, `Yedek tarihi: ${zamanYaz(tarih)}\n${n}\nDosya: ${kb(gzBuf.byteLength)}`);
   };
   const al = async () => { setBusy(true); try { await api('backup.snapshot', { body: {} }); toast('Yedek alındı', 'ok'); reload(); } catch (e) { hataGoster(e); } finally { setBusy(false); } };
   const sonIndirme = gunOnce(data?.son_indirme);
@@ -88,11 +124,13 @@ function Yedek() {
     ${data && (sonIndirme === null || sonIndirme > 7) && html`<div class="tag-ro">${I.uyari}<span>${sonIndirme === null ? 'Henüz bilgisayara yedek indirilmedi.' : `Son yedek indirmesi ${sonIndirme} gün önce.`} Haftada bir yedeği indirip veritabanı dışında (bilgisayar / harici disk) saklayın.</span></div>`}
     ${data ? (data.rows.length ? html`<div class="tbl-wrap"><table class="tbl resp"><thead><tr><th>Tarih</th><th>Tür</th><th class="r">Boyut</th><th>İçerik</th><th></th></tr></thead><tbody>
       ${data.rows.map(b => html`<tr><td data-l="Tarih" class="small">${zamanYaz(b.created_at)}</td><td data-l="Tür">${TUR_AD[b.kind]}${b.user_name ? html`<div class="small muted">${b.user_name}</div>` : ''}</td>
-        <td data-l="Boyut" class="r num small">${kb(b.size)}</td><td data-l="İçerik" class="small muted">${b.counts.customers ?? 0} müşteri · ${b.counts.quotes ?? 0} teklif</td>
-        <td class="r"><div class="btns" style="justify-content:flex-end"><a class="btn s" href=${'/api/admin/?r=backup.export&id=' + b.id}>${I.indir} İndir</a>
+        <td data-l="Boyut" class="r num small">${kb(b.size)}${b.dosya_boyut > 0 ? html`<div class="muted">+ ${kb(b.dosya_boyut)} dosya</div>` : ''}</td><td data-l="İçerik" class="small muted">${b.counts.customers ?? 0} müşteri · ${b.counts.quotes ?? 0} teklif</td>
+        <td class="r"><div class="btns" style="justify-content:flex-end"><button class="btn s" disabled=${busy} onClick=${() => indir(b.id)}>${I.indir} İndir</button>
           <button class="btn s danger" disabled=${busy} onClick=${() => geriYukle({ snapshot_id: b.id }, `Yedek: ${zamanYaz(b.created_at)} · ${TUR_AD[b.kind]}`)}>Geri yükle</button></div></td></tr>`)}
       </tbody></table></div>` : html`<p class="small muted" style="margin:0">Henüz veritabanı yedeği yok.</p>`) : html`<div class="skel" style="height:40px"></div>`}
-    <div class="btns"><a class="btn" href="/api/admin/?r=backup.export">${I.indir} Güncel yedeği indir (.json.gz)</a>
+    ${durum && html`<div class="tag-ro" role="status">${durum}</div>`}
+    ${data?.depo && html`<p class="small muted" style="margin:0">Veritabanındaki yedeklerin kapladığı alan: ${kb(Number(data.depo.yedek) + Number(data.depo.dosya))} (yüklenen dosyalar yedekler arasında tek kopya saklanır).</p>`}
+    <div class="btns"><button class="btn" disabled=${busy} onClick=${() => indir(null)}>${I.indir} Güncel yedeği indir (.json.gz)</button>
       <button class="btn danger" disabled=${busy} onClick=${() => inp.current.click()}>Dosyadan geri yükle…</button>
       <input ref=${inp} type="file" accept=".gz,.json,application/gzip,application/json" hidden onChange=${e => { dosyadan(e.target.files[0]); e.target.value = ''; }} /></div>
   </div></div>`;

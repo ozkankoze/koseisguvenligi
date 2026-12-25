@@ -93,10 +93,10 @@
   "functions": {
     "api/admin.js": {
       "includeFiles": "urun*/**",
-      "maxDuration": 30
+      "maxDuration": 120
     },
     "api/cron-yedek.js": {
-      "maxDuration": 60
+      "maxDuration": 120
     },
     "api/teklif-talebi.js": {
       "includeFiles": "urun*/**",

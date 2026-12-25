@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;subset=latin-ext&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/site.css?v=82232b1a">
-<link rel="stylesheet" href="/assets/talep.css?v=04339efc">
+<link rel="stylesheet" href="/assets/talep.css?v=257b6a4b">
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}var _c=null;try{_c=localStorage.getItem('koseCerez')}catch(e){}gtag('consent','default',{ad_storage:_c==='1'?'granted':'denied',ad_user_data:_c==='1'?'granted':'denied',ad_personalization:_c==='1'?'granted':'denied',analytics_storage:_c==='1'?'granted':'denied',wait_for_update:500});gtag('set','ads_data_redaction',_c!=='1');gtag('set','url_passthrough',true);gtag('js',new Date());gtag('config','AW-18368487204');</script>
 <script async src="https://www.googletagmanager.com/gtag/js?id=AW-18368487204"></script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://www.koseisguvenligi.com/#org", "name": "Köse İş Güvenliği", "url": "https://www.koseisguvenligi.com/", "logo": "https://www.koseisguvenligi.com/img/kose-is-guvenligi.png", "telephone": "+90 542 237 12 83", "email": "info@koseisguvenligi.com", "address": {"@type": "PostalAddress", "streetAddress": "Altınşehir Mahallesi, Ermiş Sokak No:12", "addressLocality": "İstanbul", "addressCountry": "TR"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Ana sayfa", "item": "https://www.koseisguvenligi.com/"}, {"@type": "ListItem", "position": 2, "name": "Teklif al", "item": "https://www.koseisguvenligi.com/teklif-al/"}]}]}</script>
@@ -58,7 +58,7 @@
 <p class="note" style="margin-top:18px">Dosya yerine ürün kodlarıyla ilerlemek isterseniz <a href="/katalog/">kataloğu</a> kullanın veya bizi arayın: <a href="tel:+905422371283">0542 237 12 83</a>.</p></div>
 <div>
 <!--talep-form-->
-<form class="tf" id="talepForm" novalidate data-talep>
+<form class="tf" id="talepForm" novalidate data-talep data-ads="">
 <div class="tf-drop" id="tfDrop">
 <input class="vh" id="tfDosya" type="file" multiple accept=".pdf,.xlsx,.csv,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/jpeg,image/png,image/webp">
 <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>
@@ -75,7 +75,7 @@
 <div class="tf-f tf-tam"><label for="tfAciklama">Açıklama <small>(isteğe bağlı: teslim yeri, istenen tarih, marka/model)</small></label><textarea id="tfAciklama" name="aciklama" rows="3" maxlength="3000"></textarea></div>
 </div>
 <div class="tf-hp" aria-hidden="true"><label for="tfWeb">Web sitesi</label><input id="tfWeb" name="web" tabindex="-1" autocomplete="off"></div>
-<label class="tf-kvkk"><input type="checkbox" id="tfKvkk" name="kvkk" required> <span><a href="/kvkk/" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>'ni okudum; talebimin ve yüklediğim belgelerin teklif hazırlamak amacıyla işlenmesini kabul ediyorum.</span></label>
+<label class="tf-kvkk"><input type="checkbox" id="tfKvkk" name="kvkk" required> <span>Teklif talebine ilişkin <a href="/kvkk/#teklif-talebi" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>'ni okudum ve bilgi edindim.</span></label>
 <p class="tf-hata" id="tfHata" role="alert" hidden></p>
 <div class="tf-gonder"><button class="btn red" type="submit" id="tfBtn">Teklif talebini gönder</button>
 <div class="tf-ilerleme" id="tfIlerleme" hidden><span><i id="tfBar"></i></span><small id="tfDurum">Yükleniyor…</small></div></div>
@@ -126,6 +126,6 @@
 </aside>
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="tMsg"></span><button type="button" id="tOpen">Teklif sepetini aç</button></div>
 <script src="/assets/site.js?v=a69bed5d"></script>
-<script src="/assets/talep.js?v=ea192f70" defer></script>
+<script src="/assets/talep.js?v=c13d760c" defer></script>
 </body>
 </html>

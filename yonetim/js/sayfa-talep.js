@@ -326,7 +326,7 @@ function WebTalepKart({ r, kilit, onMusteri }) {
       <dt>Telefon</dt><dd><a href=${'tel:' + tel}>${c.telefon}</a></dd>
       <dt>E-posta</dt><dd><a href=${'mailto:' + c.eposta}>${c.eposta}</a></dd>
       <dt>Gönderim</dt><dd>${zamanYaz(r.created_at)}</dd>
-      <dt>KVKK</dt><dd>${c.kvkk_onay ? html`<span style="color:var(--ok)">Aydınlatma metni onaylandı</span>` : '—'}</dd>
+      <dt>KVKK</dt><dd>${c.kvkk_onay ? html`<span style="color:var(--ok)">Aydınlatma metni okundu</span> <span class="muted">(${zamanYaz(c.kvkk_onay)})</span>` : '—'}${c.acik_riza ? html`<div>Açık rıza verildi (${zamanYaz(c.acik_riza)})</div>` : ''}</dd>
     </dl>
     ${c.aciklama && html`<div><span class="lbl">Müşteri açıklaması</span><div class="not-kutu">${c.aciklama}</div></div>`}
     ${!kilit && !r.customer_id && html`
