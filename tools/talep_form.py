@@ -62,6 +62,12 @@ def form_html():
     return FORM.replace('{ACIK_RIZA}\n', riza + ('\n' if riza else '')).replace('{ADS}', ADS_DONUSUM)
 
 
+def kvkk_kontrol():
+    t = (KOK / 'kvkk' / 'index.html').read_text(encoding='utf-8')
+    if 'KVKK-KARAR' in t:
+        raise SystemExit('KVKK metninde karar bekleyen alanlar var (KVKK-KARAR). Hukuki onay tamamlanmadan yayın yapılamaz.')
+
+
 def main():
     css, js = ozet(KOK / 'assets' / 'talep.css'), ozet(KOK / 'assets' / 'talep.js')
     form = form_html()
