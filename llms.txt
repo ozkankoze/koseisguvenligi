@@ -47,6 +47,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [Kişiye özel lazer kazımalı kilit: neden ve nasıl?](https://www.koseisguvenligi.com/blog/lazer-kazimali-kilit/)
 - [LOTO uygulamasında kayıt tutma ve QR ile prosedür erişimi](https://www.koseisguvenligi.com/blog/dijital-loto-kayit/)
 - [LOTO ve risk değerlendirmesi: enerji kaynaklarını belirleme](https://www.koseisguvenligi.com/blog/loto-risk-degerlendirmesi/)
 - [Kilidi takan kişi yoksa kilit nasıl çıkarılır?](https://www.koseisguvenligi.com/blog/kilit-zorla-cikarma-proseduru/)
