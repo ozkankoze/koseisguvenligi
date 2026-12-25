@@ -1,5 +1,5 @@
 // Teklif PDF'i (pdfmake, MIT) ve canlı önizleme (pdf.js, Apache-2.0) — tamamen tarayıcıda çalışır.
-import { hesapla, paraYaz, fiyatYaz, olcekli, PARA_AD, STOK_PDF } from './hesap.js';
+import { hesapla, fiyatsizKalemler, paraYaz, fiyatYaz, olcekli, PARA_AD, STOK_PDF } from './hesap.js';
 import { tarihYaz, gorselUrl } from './ui.js';
 
 const KENAR = 32, GEN = 595.28 - 2 * KENAR; // A4 genişliği (pt)
@@ -196,9 +196,13 @@ export async function teklifPdfTanimi(t, ayar) {
   };
 }
 
-export async function teklifPdfBlob(t, ayar) {
+export async function teklifPdfBlob(t, ayar, { onizleme = false } = {}) {
+  const eksik = fiyatsizKalemler(t.items);
+  // fiyatı girilmemiş (0) kalemle müşteriye gidecek PDF oluşturulmaz; önizleme yalnızca uyarı filigranıyla gösterilir
+  if (eksik.length && !onizleme) throw new Error(`Fiyatı girilmemiş kalem var (${eksik.map(i => i.product_code).join(', ')}). 0 fiyatlı teklif PDF'i oluşturulmaz; önce birim fiyatı girin.`);
   const pm = await pdfmakeYukle();
   const dd = await teklifPdfTanimi(t, ayar);
+  if (eksik.length) dd.watermark = { text: 'FİYAT GİRİLMEMİŞ — GÖNDERMEYİN', color: '#C8102E', opacity: 0.18, bold: true, fontSize: 40, angle: -35 };
   return new Promise((res, rej) => {
     try { pm.createPdf(dd).getBlob(b => res(b)); } catch (e) { rej(e); }
   });

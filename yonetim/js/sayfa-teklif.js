@@ -2,7 +2,7 @@ import {
   html, useState, useEffect, useRef, useMemo, useCallback, api, useApi, Sayfa, Yukleniyor, Hata, Durum, Modal, Alan, Bos, I, go, toast, hataGoster,
   tarihYaz, zamanYaz, bugunISO, TarihGirdi, gorselUrl, norm, gunEkle, debounce, panoyaKopyala, dosyaIndir, onayla, hashQuery,
 } from './ui.js';
-import { hesapla, paraYaz, fiyatYaz, olcekli, DURUMLAR, DURUM_AD, PARA_BIRIMLERI, PARA_AD, STOK, STOK_AD, STOK_TEYITLI } from './hesap.js';
+import { hesapla, fiyatsizKalemler, paraYaz, fiyatYaz, olcekli, DURUMLAR, DURUM_AD, PARA_BIRIMLERI, PARA_AD, STOK, STOK_AD, STOK_TEYITLI } from './hesap.js';
 import { katalogYukle, katalogAra, kodBul as katalogKod } from './katalog.js';
 import { teklifPdfBlob, pdfSayfalariCiz, pdfDosyaAdi, mesajMetinleri } from './pdf.js';
 import { MusteriFormu, MusteriSec } from './sayfa-musteri.js';
@@ -250,6 +250,7 @@ async function belgeYukle(file) {
 // ---------------- PDF önizleme ----------------
 function Onizleme({ teklif, onClose }) {
   const kap = useRef();
+  const fiyatsiz = fiyatsizKalemler(teklif.items);
   const [st, setSt] = useState('Önizleme hazırlanıyor…');
   const [blob, setBlob] = useState(null);
   useEffect(() => {
@@ -257,7 +258,7 @@ function Onizleme({ teklif, onClose }) {
     (async () => {
       try {
         const ayar = await ayarGetir();
-        const b = await teklifPdfBlob(teklif, ayar);
+        const b = await teklifPdfBlob(teklif, ayar, { onizleme: true });
         if (iptal) return;
         setBlob(b);
         const n = await pdfSayfalariCiz(b, kap.current);
@@ -268,7 +269,8 @@ function Onizleme({ teklif, onClose }) {
   }, []);
   return html`<${Modal} wide title=${`PDF önizleme · ${teklif.label || 'Kaydedilmemiş taslak'}`} onClose=${onClose}
     footer=${html`<span class="small muted" style="margin-right:auto">${st}</span><button class="btn" onClick=${onClose}>Kapat</button>
-      <button class="btn p" disabled=${!blob || !teklif.label} title=${!teklif.label ? 'Önce teklifi kaydedin' : ''} onClick=${() => dosyaIndir(blob, pdfDosyaAdi(teklif))}>${I.pdf} PDF indir</button>`}>
+      <button class="btn p" disabled=${!blob || !teklif.label || fiyatsiz.length > 0} title=${fiyatsiz.length ? 'Fiyatı girilmemiş kalem var' : !teklif.label ? 'Önce teklifi kaydedin' : ''} onClick=${() => dosyaIndir(blob, pdfDosyaAdi(teklif))}>${I.pdf} PDF indir</button>`}>
+    ${fiyatsiz.length > 0 && html`<div class="warn" style="margin-bottom:8px" data-fiyatsiz>${I.uyari}<span>Fiyatı girilmemiş kalem var: <b>${fiyatsiz.map(i => i.product_code).join(', ')}</b>. Önizleme yalnızca kontrol içindir; bu teklif PDF olarak indirilemez ve müşteriye gönderilemez.</span></div>`}
     <div class="pv" ref=${kap}><div class="wait">${st}</div></div>
   </${Modal}>`;
 }
@@ -463,6 +465,7 @@ export function TeklifSayfasi({ id }) {
     let src = t;
     if (!ro && (kirli || !t)) src = await kaydet(true);
     if (!src) return;
+    if (!fiyatKontrol()) return;
     try { setBusy(true); dosyaIndir(await teklifPdfBlob(src, await ayarGetir()), pdfDosyaAdi(src)); }
     catch (e) { hataGoster(e); } finally { setBusy(false); }
   };
@@ -470,6 +473,7 @@ export function TeklifSayfasi({ id }) {
     try { setBusy(true); const r = await api(route, { body }); if (msg) toast(msg, 'ok'); sonra ? sonra(r) : go('/teklif/' + r.id); }
     catch (e) { hataGoster(e); } finally { setBusy(false); }
   };
+  const fiyatKontrol = () => { const e = fiyatsizKalemler(form.items); if (e.length) { toast(`Fiyatı girilmemiş kalem var (${e.map(i => i.product_code).join(', ')}). 0 fiyatlı teklif gönderilemez.`, 'err'); return false; } return true; };
   const kaydedilmisMi = async () => { if (kirli && !ro) { const r = await kaydet(true); return !!r; } return true; };
 
   if (err) return html`<${Sayfa} title="Teklif"><${Hata} e=${err} retry=${yukle} /></${Sayfa}>`;
@@ -565,8 +569,8 @@ export function TeklifSayfasi({ id }) {
         ${t && html`<div class="card">
           <div class="hd"><h2>İşlemler</h2></div>
           <div class="bd btns">
-            <button class="btn" onClick=${async () => { if (await kaydedilmisMi()) setModal('wa'); }}>${I.wa} WhatsApp mesajı</button>
-            <button class="btn" onClick=${async () => { if (await kaydedilmisMi()) setModal('mail'); }}>${I.mail} E-posta metni</button>
+            <button class="btn" onClick=${async () => { if (await kaydedilmisMi() && fiyatKontrol()) setModal('wa'); }}>${I.wa} WhatsApp mesajı</button>
+            <button class="btn" onClick=${async () => { if (await kaydedilmisMi() && fiyatKontrol()) setModal('mail'); }}>${I.mail} E-posta metni</button>
             <button class="btn" onClick=${async () => { if (await kaydedilmisMi()) islem('quote.copy', { id: t.id }, 'Teklif kopyalandı'); }}>${I.kopya} Kopyala</button>
             ${sonRev && t.status !== 'taslak' && html`<button class="btn" onClick=${() => islem('quote.revise', { id: t.id }, 'Yeni revizyon oluşturuldu')}>${I.revize} Revize et</button>`}
             ${sonRev && html`<button class="btn" onClick=${async () => { if (await kaydedilmisMi()) setModal('durum'); }}>Durum: ${DURUM_AD[t.status]}</button>`}

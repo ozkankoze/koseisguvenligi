@@ -132,3 +132,8 @@ export const STOK_AD = Object.fromEntries(STOK);
 export const STOK_TEYITLI = ['stokta', 'kismi'];
 // PDF'te müşteriye görünen metin
 export const STOK_PDF = { teyit: 'Sipariş onayında teyit edilir', stokta: 'Stokta', kismi: 'Kısmi stok', siparis: 'Tedarik süreli' };
+
+// Fiyatı girilmemiş ya da 0 olan kalemler: bu kalemlerle teklif PDF'i oluşturulmaz, teklif müşteriye iletilmiş sayılamaz.
+export function fiyatsizKalemler(items) {
+  return (items || []).filter(i => { const v = olcekli(i.unit_price, 4); return v === null || v <= 0n; });
+}

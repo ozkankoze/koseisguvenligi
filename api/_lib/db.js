@@ -246,8 +246,9 @@ ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS qty_certain boolean NOT NULL 
 ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS page int;
 ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS image jsonb;
 ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS analysis jsonb;
-ALTER TABLE request_lines DROP CONSTRAINT IF EXISTS request_lines_match_kind_check;
-ALTER TABLE request_lines ADD CONSTRAINT request_lines_match_kind_check CHECK (match_kind IN ('birebir','tam','muadil','belirsiz','eksik','yok'));
+-- NOT: Bu betik her soğuk başlatmada baştan sona çalışır. Bir CHECK kısıtının yalnızca SON hâli
+-- (dosyanın sonunda) yazılmalıdır; ara sürümlerin dar kısıtları yeniden eklenirse yeni değerleri
+-- taşıyan satırlar yüzünden geçiş hata verir ve panel açılmaz.
 CREATE TABLE IF NOT EXISTS kb_overrides (
   kod text PRIMARY KEY,
   ozellik jsonb NOT NULL DEFAULT '{}',
@@ -339,6 +340,7 @@ export async function ortamKontrol() {
 export async function veritabaniOrtami() { return (await one(`SELECT value FROM meta WHERE key='ortam'`))?.value || null; }
 
 let migrated = null;
+export const _sema = () => SCHEMA; // testler: betiğin tekrar çalıştırılabilirliği
 export function migrate() {
   if (!migrated) {
     migrated = (async () => {

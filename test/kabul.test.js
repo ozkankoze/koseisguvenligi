@@ -152,3 +152,23 @@ test('gerçek tedarikçi talebi (yalnızca yerelde; müşteri belgesi ve bilgile
   assert.ok(o.adaylar.some(c => c.kod === b.seri_muadil), 'aynı serinin katalogdaki modeli aday olarak görünür');
   assert.ok(a.uyarilar.some(u => /garantisi verilmez/.test(u)));
 });
+
+test('renk eki yazılmamış kod: tek renk varsa eşleşir, birden fazla renk varsa otomatik seçim yapılmaz', () => {
+  const g = T.byKod.get('BD-G01-RED');
+  const kopya = (kod, renk) => ({ ...g, kod, ad: `Test kilidi ${renk}`, ozellik: { ...g.ozellik, renk: { deger: [renk], kaynak: [{ alan: 'test', ham: renk }] } }, varyantlar: [], uretici: null });
+  const t2 = [...taban, kopya('BD-T01-RED', 'kirmizi'), kopya('BD-T01-YLW', 'sari')];
+  const r = urunOner({ model: 'BDT01' }, t2, { limit: 5 });
+  assert.ok(!r.adaylar.some(a => a.kod_esles), 'kod eşleşmesi sayılmaz');
+  assert.ok(r.renk_secenek && r.renk_secenek.kodlar.length === 2);
+  assert.ok(r.uyarilar[0].includes('birden fazla renkte') && r.uyarilar[0].includes('Otomatik seçim yapılmadı'));
+  assert.ok(r.adaylar.slice(0, 2).every(a => a.kod.startsWith('BD-T01-')));
+  assert.ok(r.adaylar.every(a => a.durum !== 'tam'));
+  const k = satirKaydi({ ad: '', teknik: '', kod: 'BDT01', adet: 1, adet_kesin: true, oneri: r });
+  assert.equal(k.suggestion, null, 'renk belirtilmemişse öneri boş; yönetici seçer');
+  // talepte renk yazıyorsa o renk öne çıkar ama yine kod eşleşmesi sayılmaz
+  const r2 = urunOner({ model: 'BD-T01', ad: 'emniyet asma kilidi sarı' }, t2, { limit: 5 });
+  assert.equal(r2.adaylar[0].kod, 'BD-T01-YLW'); assert.ok(!r2.adaylar[0].kod_esles);
+  // tek renk: eşleşir, uyarıyla (toplu onaya girmez)
+  const r3 = urunOner({ model: 'BD-G01' }, taban, { limit: 3 });
+  assert.equal(r3.adaylar[0].kod, 'BD-G01-RED'); assert.ok(r3.uyarilar.some(u => /renk eki var/.test(u)));
+});

@@ -462,6 +462,11 @@ export const ROUTES = {
       if (cur.status === to) return teklifGetir(id, db);
       if (to === 'taslak') throw new HttpError(409, 'Gönderilmiş teklif taslağa döndürülemez; "Revize et" kullanın.');
       if (to !== 'taslak' && !cur.kalem) throw new HttpError(409, 'Ürünü olmayan teklif gönderilemez.');
+      // fiyatı girilmemiş (0) kalemli teklif müşteriye iletilmiş / değerlendirmede sayılamaz
+      if (['iletildi', 'degerlendirmede', 'onaylandi'].includes(to)) {
+        const sifir = await db.all('SELECT product_code FROM quote_items WHERE quote_id=$1 AND unit_price <= 0 ORDER BY position', [id]);
+        if (sifir.length) throw new HttpError(409, `Fiyatı girilmemiş kalem var (${sifir.map(x => x.product_code).join(', ')}). 0 fiyatlı teklif gönderilemez; önce birim fiyatı girin.`);
+      }
       await db.q(`UPDATE quotes SET status=$1, updated_at=now(), sent_at = CASE WHEN $1='iletildi' AND sent_at IS NULL THEN now() ELSE sent_at END WHERE id=$2`, [to, id]);
       await olay(db, ctx, id, 'durum', cur.status, to, note);
       await audit(ctx, 'teklif_durumu', 'teklif', id, { number: cur.number, from: cur.status, to }, db);
@@ -686,6 +691,7 @@ export const ROUTES = {
       const adetsiz = onayli.filter(l => !(Number(l.qty) > 0));
       if (adetsiz.length) throw new HttpError(400, `Adedi girilmemiş onaylı satır var (${adetsiz.map(l => l.seq || l.position).join(', ')}). Adet belgeden okunamadığı için elle girilmeli.`);
       const items = [];
+      let orijinalMuadil = 0;
       for (const l of onayli) {
         if (l.decision === 'katalog_disi') {
           // katalog dışı orijinal ürün: ad ve teknik bilgi üretici kataloğundan; fiyat / stok / teslim tedarikçiden teyit edilecek
@@ -702,16 +708,23 @@ export const ROUTES = {
         const snap = urunKopyasi(l.chosen_code);
         if (!snap) throw new HttpError(409, `${l.chosen_code} artık katalogda yok; satırı yeniden seçin.`);
         snap.image_id = snap.image ? await katalogGorseli(db, snap.image, ctx.user.id) : null;
-        const muadil = l.decision !== 'onaylandi' && (!l.req_code || kodBul(l.req_code)?.code !== snap.product_code);
+        // talepteki kodla aynı ürün mü (renk eki / BD- öneki eksik yazılmış kod dahil)?
+        const ayniUrun = l.analysis?.adaylar?.some(c => c.kod === snap.product_code && c.kod_esles) || (l.req_code && kodBul(l.req_code)?.code === snap.product_code);
+        const muadil = l.decision !== 'onaylandi' && !ayniUrun;
+        if (muadil && l.analysis?.orijinal_istendi) orijinalMuadil++;
+        const talepMetni = `${(l.req_code ? l.req_code + ' ' : '') + (l.req_desc || '')}`;
         items.push({ ...snap, qty: l.qty, unit: 'Adet', unit_price: '0', discount_pct: '0', stock_status: 'teyit', lead_time: null,
           match_type: muadil ? 'muadil' : 'katalog', requested_text: l.raw.slice(0, 500), position: items.length + 1,
-          note: muadil ? `Muadil öneri – talep: ${(l.req_code ? l.req_code + ' ' : '') + (l.req_desc || '')}`.slice(0, 500) : null });
+          note: !muadil ? null : (l.analysis?.orijinal_istendi
+            ? `MUADİL ÖNERİ – orijinal ürün değildir. Müşteri orijinal ürün istedi (talep: ${talepMetni}).`
+            : `Muadil öneri – talep: ${talepMetni}`).slice(0, 500) });
       }
       const customer = await db.one('SELECT * FROM customers WHERE id=$1', [r.customer_id]);
       const d = await db.one(`SELECT ${BUGUN}::text d, (${BUGUN} + $1::int)::text g`, [ay.teklif.gecerlilik_gun || 7]);
       const t = { currency: cur, quote_date: d.d, valid_until: d.g, vat_rate: String(ay.teklif.kdv), vat_mode: ay.teklif.kdv_modu, discount_pct: '0',
         payment_terms: ay.teklif.odeme, shipping_terms: ay.teklif.kargo, delivery_terms: ay.teklif.teslimat, conditions: ay.teklif.kosullar,
-        notes: null, internal_note: `Talep #${id} üzerinden oluşturuldu.${bekleyen ? ` ${bekleyen} satır onaylanmadığı için aktarılmadı.` : ''}`, request_id: id,
+        notes: orijinalMuadil ? `Talebinizde orijinal ürün belirtilmiştir. "MUADİL ÖNERİ" olarak işaretlenen ${orijinalMuadil} kalem talep ettiğiniz orijinal ürün değildir; muadil olarak bilginize sunulmuştur.` : null,
+        internal_note: `Talep #${id} üzerinden oluşturuldu.${orijinalMuadil ? ` DİKKAT: müşteri orijinal ürün istedi, ${orijinalMuadil} kalem muadil.` : ''}${bekleyen ? ` ${bekleyen} satır onaylanmadığı için aktarılmadı.` : ''}`, request_id: id,
         customer_ref: r.doc_info?.talep_no || null };
       const row = await teklifKaydet(db, ctx, null, t, items, customer);
       await olay(db, ctx, row.id, 'olusturuldu', null, 'taslak', `Talep #${id} (${r.filename || r.title}) üzerinden oluşturuldu`);
@@ -884,6 +897,11 @@ export const ROUTES = {
     if (!r) throw new HttpError(404, 'Belge bulunamadı.');
     ctx.res.setHeader('Content-Type', r.mime);
     ctx.res.setHeader('Content-Disposition', `${ctx.query.indir === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(r.name)}`);
+    // yalnızca oturum açmış panel kullanıcısına; tarayıcı / ara sunucu önbelleğinde tutulmaz
+    ctx.res.setHeader('Cache-Control', 'private, no-store');
+    ctx.res.setHeader('X-Content-Type-Options', 'nosniff');
+    ctx.res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    await audit(ctx, 'teknik_belge_acildi', 'ayar', String(id), { name: r.name });
     ctx.res.end(r.data);
   } },
   'POST image.upload': { fn: async ctx => {

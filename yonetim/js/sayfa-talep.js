@@ -187,7 +187,7 @@ function OzellikTablosu({ a }) {
 function Satir({ l, r, kilit, onKarar }) {
   const an = l.analysis;
   const adaylar = an?.adaylar || [];
-  const [sec, setSec] = useState(l.chosen_code || l.suggestion || adaylar[0]?.kod || null);
+  const [sec, setSec] = useState(l.chosen_code || l.suggestion || (an?.renk_secenek ? null : adaylar[0]?.kod) || null);
   const [qty, setQty] = useState(l.qty != null ? String(Number(l.qty)).replace('.', ',') : '');
   const [kat, setKat] = useState(false);
   const [kontrol, setKontrol] = useState(false);
@@ -281,8 +281,8 @@ function Satir({ l, r, kilit, onKarar }) {
           ${!kilit && html`<button class="btn s" onClick=${() => karar('bekliyor')}>Geri al</button>`}</div>`
       : !kilit && html`<div class="btns">
           ${uyumluOnay && html`<button class="btn ok s" onClick=${() => karar('onaylandi', l.suggestion)}>${I.tamam} ${l.match_kind === 'birebir' ? 'Birebir onayla' : 'Uyumlu olarak onayla'}</button>`}
-          ${a && !uyumluOnay && html`${farkVar && html`<label class="chk small"><input type="checkbox" checked=${kontrol} onChange=${e => setKontrol(e.target.checked)} /> Farkları ve eksikleri kontrol ettim</label>`}
-            <button class="btn s mu" disabled=${farkVar && !kontrol} onClick=${() => karar('muadil_onaylandi')}>Muadil olarak onayla</button>`}
+          ${a && !uyumluOnay && html`${(farkVar || an?.orijinal_istendi) && html`<label class="chk small"><input type="checkbox" checked=${kontrol} onChange=${e => setKontrol(e.target.checked)} /> ${an?.orijinal_istendi && !a.kod_esles ? 'Müşteri orijinal ürün istiyor; bu kalemi teklifte açıkça MUADİL olarak sunacağım' : 'Farkları ve eksikleri kontrol ettim'}</label>`}
+            <button class="btn s mu" disabled=${(farkVar || (an?.orijinal_istendi && !a.kod_esles)) && !kontrol} onClick=${() => karar('muadil_onaylandi')}>Muadil olarak onayla</button>`}
           ${an?.katalog_disi && html`<button class="btn s" title="Yönetici kararı: sitemizde olmayan orijinal ürünü teklife al" onClick=${() => karar('katalog_disi', an.katalog_disi.kod)}>Orijinal ürünü teklife al (${an.katalog_disi.kod})</button>`}
           <button class="btn s" onClick=${() => setKat(true)}>${I.ara} Katalogdan seç</button>
           <button class="btn g s" onClick=${() => karar('haric')}>Teklife alma</button>

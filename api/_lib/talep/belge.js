@@ -79,7 +79,10 @@ export function belgeBilgisi({ bolumler = [], satirlar = [], ticari = [], refler
   // yalnızca orijinal / birebir ürün isteği
   const marka = (tum.match(/\b(boshi|bozzys|master ?lock|brady|abus|zing|panduit)\b/i) || [])[1] || null;
   const birebir = /bire ?bir (talep|ayn)|birebir ayn|ayni oldugunu temin|orijinal|original only|only original|muadil (kabul edilmez|istenmez)|no (alternative|equivalent)/.test(n);
-  b.orijinal = { istendi: !!(birebir || (marka && satirlar.some(s => s.kod))), marka: marka ? marka.toUpperCase().replace('BOZZYS', 'BOSHI / BOZZYS') : null,
+  // rakip marka anılması tek başına "yalnızca orijinal" demek değildir; açık birebir / orijinal koşulu ya da
+  // katalogumuzdaki ürünlerin üreticisi (BOSHI / BOZZYS) markasıyla üretici kodu istenmesi gerekir
+  const ureticiMarka = marka && /boshi|bozzys/i.test(marka);
+  b.orijinal = { istendi: !!(birebir || (ureticiMarka && satirlar.some(s => s.kod))), marka: marka ? marka.toUpperCase().replace('BOZZYS', 'BOSHI / BOZZYS') : null,
     gerekce: [birebir && 'Belgede birebir / orijinal ürün koşulu var', marka && `Belgede marka belirtilmiş (${marka})`, satirlar.some(s => s.kod) && 'Kalemler üretici koduyla istenmiş'].filter(Boolean) };
   // standart / sertifika istekleri
   b.standartlar = [...new Set((tum.match(/\b(EN|ISO|IEC|ANSI|OSHA|TS|DIN)\s?\d{3,5}(?:[-:]\d{1,4})*(?::\d{4})?/g) || []).map(x => x.replace(/\s+/, ' ')))];

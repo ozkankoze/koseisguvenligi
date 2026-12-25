@@ -146,7 +146,7 @@ export function satirKaydi(s) {
   return {
     raw: s.ham || [s.ad, s.teknik].filter(Boolean).join(' | '),
     req_code: s.kod || o.kodlar.ic[0] || o.kodlar.dis[0] || null, req_desc: [s.ad, s.teknik].filter(Boolean).join(' · ').slice(0, 1000),
-    qty: s.adet, attrs: o.talep_ozellik, candidates, suggestion: ilk && !['yok', 'katalog_disi'].includes(kind) ? ilk.kod : null, match_kind: kind,
+    qty: s.adet, attrs: o.talep_ozellik, candidates, suggestion: ilk && !['yok', 'katalog_disi'].includes(kind) && !(o.renk_secenek && !o.talep_ozellik.renk) ? ilk.kod : null, match_kind: kind,
     confidence: ilk ? ilk.guven : 0, warnings: [...new Set(uyar)],
     seq: s.sira, req_name: s.ad, req_tech: s.teknik, unit: s.birim, qty_raw: s.adet_ham || null, qty_certain: !!s.adet_kesin, page: s.sayfa || null, image: s.gorsel || null,
     analysis: o,

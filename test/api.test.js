@@ -377,6 +377,16 @@ test('ihracat / tedarik alanları: nakliye, bayi indirimi, talep referansı, ağ
   const it = t.items[0];
   assert.equal(Number(it.weight_kg), 0.105); assert.equal(it.dimensions, '38 × 76 × 19 mm'); assert.equal(Number(it.moq), 10); assert.equal(it.doc_name, 'BD-G01 veri sayfası.pdf');
   const f = await yon.req('doc.file', { params: { id: doc.id } }); assert.equal(f.status, 200); assert.equal(f.data.slice(0, 5).toString(), '%PDF-');
+  // erişim: yalnızca oturum açmış panel kullanıcıları; önbelleğe alınmaz
+  assert.equal((await new Istemci().req('doc.file', { params: { id: doc.id } })).status, 401, 'oturumsuz erişim yok');
+  assert.equal((await new Istemci().req('doc.upload', { body: { filename: 'x.pdf', data: 'JVBERi0=' } })).status, 401);
+  const fs2 = await sat.req('doc.file', { params: { id: doc.id } }); assert.equal(fs2.status, 200, 'satış kullanıcısı (yetkili personel) erişir');
+  assert.match(f.headers.get('cache-control'), /no-store/); assert.equal(f.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal((await yon.req('doc.file', { params: { id: 999999 } })).status, 404);
+  // fiyatı 0 olan kalemle teklif müşteriye iletilemez
+  const sifir = ok(await yon.req('quote.save', { body: { ...base, items: [{ product_code: 'BD-D01', qty: 1, unit_price: '0' }, { product_code: 'BD-D02', qty: 1, unit_price: '3' }] } }));
+  const red = await yon.req('quote.status', { body: { id: sifir.id, status: 'iletildi' } });
+  assert.equal(red.status, 409); assert.match(red.data.error, /BD-D01/);
   // gönder → revize: alanlar yeni revizyonda korunur
   ok(await yon.req('quote.status', { body: { id: t.id, status: 'iletildi' } }));
   const rv = ok(await yon.req('quote.revise', { body: { id: t.id } }));
@@ -415,6 +425,22 @@ test('katalog dışı orijinal ürün (sitede sayfası olmayan BD-G52): satış 
   const it = ok(await yon.req('quote', { params: { id: q.quote_id } })).items[0];
   assert.equal(it.product_code, 'BD-G52'); assert.equal(it.match_type, 'katalog_disi'); assert.equal(it.catalog_code, null);
   assert.equal(Number(it.unit_price), 0); assert.equal(it.stock_status, 'teyit'); assert.match(it.note, /tedarikçiden teyit/);
+});
+
+test('orijinal ürün isteyen müşteriye muadil: teklifte kalem ve genel notta açıkça "orijinal değil" yazılır', async () => {
+  const up = ok(await yon.req('request.upload', { body: { text: 'BDG52 BOSHI güvenlik kilidi kelepçe iç boşluğu 25 mm, kanca tipi çelik. Birebir aynı ürün istenmektedir.  4 adet', customer_id: hisarMusteri.id } }));
+  const l = ok(await yon.req('request', { params: { id: up.id } })).lines[0];
+  assert.ok(l.analysis.orijinal_istendi === true || l.analysis.katalog_disi, 'orijinal / katalog dışı tespit');
+  ok(await yon.req('request.line', { body: { line_id: l.id, decision: 'muadil_onaylandi', code: 'BD-G51' } }));
+  const q = ok(await yon.req('request.toQuote', { body: { id: up.id, currency: 'TRY' } }));
+  const t = ok(await yon.req('quote', { params: { id: q.quote_id } }));
+  assert.equal(t.items[0].match_type, 'muadil');
+  if (l.analysis.orijinal_istendi) {
+    assert.match(t.items[0].note, /MUADİL ÖNERİ – orijinal ürün değildir/);
+    assert.match(t.notes, /orijinal ürün değildir/); assert.match(t.internal_note, /müşteri orijinal ürün istedi/);
+  }
+  // fiyat girilmeden gönderilemez
+  assert.equal((await yon.req('quote.status', { body: { id: t.id, status: 'iletildi' } })).status, 409);
 });
 
 test('kötü dosyalar reddedilir', async () => {
@@ -639,3 +665,15 @@ test('V1.1 sistem testi uçtan uca geçer ve geçici kayıtları temizler', asyn
   assert.equal(info.ortam, 'test'); assert.equal(info.katalog.urun, 347);
 });
 }
+
+
+test('şema betiği tekrar çalıştırılabilir: yeni durum değerlerini (katalog dışı) taşıyan kayıtlar varken soğuk başlatma bozulmaz', async () => {
+  const { _sema } = await import('../api/_lib/db.js');
+  const c = new pg.Client({ connectionString: URL_ }); await c.connect();
+  try {
+    const n = (await c.query(`SELECT count(*)::int n FROM request_lines WHERE match_kind='katalog_disi' OR decision='katalog_disi'`)).rows[0].n;
+    const m = (await c.query(`SELECT count(*)::int n FROM quote_items WHERE match_type='katalog_disi'`)).rows[0].n;
+    assert.ok(n > 0 && m > 0, 'önceki testler katalog dışı kayıt oluşturmuş olmalı');
+    await c.query(_sema()); await c.query(_sema());
+  } finally { await c.end(); }
+});

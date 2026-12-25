@@ -194,15 +194,17 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
   const harici = new Map();
   for (const a of adaylar) for (const h of a.urun.duzeltme?.harici_kodlar || []) harici.set(kodAnahtar(h), a);
 
-  let birebir = null, kodNotu = null, katalogDisi = null;
+  let birebir = null, kodNotu = null, katalogDisi = null, renkSecenek = null;
   for (const k of kodlar.ic) {
     const a = kodHarita.get(kodAnahtar(k)); if (a) { birebir = a; break; }
     // renk eki eksik yazılmış katalog kodu: BD-G12 → BD-G12-YLW
     const renkli = adaylar.filter(x => kodAnahtar(x.kod.replace(/-(RED|YLW|YEL|BLUE|GRN|BLK|WHITE|ORJ|PRP)$/, '')) === kodAnahtar(k));
     if (renkli.length === 1) { birebir = renkli[0]; kodNotu = `${k} → ${renkli[0].kod} (katalog kodunda renk eki var; talepte yazılmamış)`; break; }
+    // birden fazla renk varyantı: otomatik seçim yapılmaz; hepsi aday olur, seçim yöneticide
+    if (renkli.length > 1) { renkSecenek = { kod: k, kodlar: renkli.map(x => x.kod) }; kodNotu = null; break; }
     kodNotu = `${k} katalogda yok`;
     // sitemizde ayrı ürün sayfası yok; üretici kataloğunda varsa "katalog dışı orijinal ürün"
-    if (!katalogDisi) katalogDisi = katalogDisiBul(k, aileTespit);
+    if (!katalogDisi && !renkSecenek) katalogDisi = katalogDisiBul(k, aileTespit);
   }
   // "G01-RED" gibi öneksiz yazılmış katalog kodu
   if (!birebir) for (const k of kodlar.dis) { const a = kodHarita.get(kodAnahtar('BD-' + k)); if (a && /\d/.test(k)) { birebir = a; kodNotu = `${k} → ${a.kod} (BD- öneki eksik yazılmış; kodu teyit edin)`; kodlar.dis = kodlar.dis.filter(x => x !== k); break; } }
@@ -219,7 +221,7 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
   if (AMBALAJ.test(norm(yd.metin))) { yd.ambalaj = (norm(yd.metin).match(AMBALAJ) || [])[0]; yd.metin = norm(yd.metin).replace(AMBALAJ, ' '); }
   const tes0 = aileTespit(yd.metin);
   // rakip modelin / katalog dışı orijinal ürünün tipi biliniyorsa ve talepten tip anlaşılamadıysa onu kullan
-  const tes = !tes0.aile && rakip.modeller[0] ? { ...tes0, aile: rakip.modeller[0].aile, alternatif: [] } : !tes0.aile && katalogDisi ? { ...tes0, aile: katalogDisi.aile, alternatif: [] } : tes0;
+  const tes = !tes0.aile && renkSecenek ? { ...tes0, aile: kodHarita.get(kodAnahtar(renkSecenek.kodlar[0])).urun.aile, alternatif: [] } : !tes0.aile && rakip.modeller[0] ? { ...tes0, aile: rakip.modeller[0].aile, alternatif: [] } : !tes0.aile && katalogDisi ? { ...tes0, aile: katalogDisi.aile, alternatif: [] } : tes0;
   const aile = birebir ? birebir.urun.aile : tes.aile;
   // model kodları ayrı alandır; özellik çıkarımında kod içindeki harf/sayılar (ör. -RED, Y6) kullanılmaz
   let ozMetin = yd.ambalaj ? yd.metin : yd.metin === metin ? metin : yd.metin.toUpperCase() === metin.toUpperCase() ? metin : yd.metin;
@@ -256,6 +258,7 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
   const ikincil = new Set(birebir ? [] : tes.alternatif);
   const havuz = birebir ? [birebir, ...adaylar.filter(a => a !== birebir && a.urun.aile === aile)] : aile ? adaylar.filter(a => a.urun.aile === aile || ikincil.has(a.urun.aile)) : adaylar;
   // yöneticinin daha önce benzer talepte seçtiği ürünler (farklı ürün tipinde olsa bile değerlendirilir)
+  if (renkSecenek) for (const kod of renkSecenek.kodlar) { const x = kodHarita.get(kodAnahtar(kod)); if (x && !havuz.includes(x)) havuz.push(x); }
   const ogr = ogrenmeBul(metin, kodlar, ogrenilen);
   // talep, katalogdaki bir ürünün adıyla birebir aynıysa o ürün öne alınır (teknik kontrol yine yapılır)
   const adAnahtar = ad ? ogrenmeAnahtari(ad) : null;
@@ -338,6 +341,7 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
     if (!aile) guven = Math.min(guven, 25);
     const gerekce = [];
     if (adAyni) gerekce.push('Talep, katalog ürün adıyla birebir aynı');
+    if (renkSecenek?.kodlar.includes(a.kod)) gerekce.push(`Talepteki ${renkSecenek.kod} kodunun renk varyantlarından biri (otomatik seçilmedi)`);
     if (og) gerekce.push(`Öğrenilen eşleştirme (${og.neden}): daha önce "${og.ifade.slice(0, 80)}" talebinde yönetici ${a.kod} seçti${og.kez > 1 ? ` (${og.kez} kez)` : ''}. Teknik kontrol yine de yapıldı.`);
     if (kod) gerekce.push(kodNotu || `Talepteki ürün kodu ${a.kod} ile birebir aynı`);
     if (aile && a.urun.aile !== aile && !kod) gerekce.push(`Ürün tipi farklı: talep ${AILELER[aile].ad}, ürün ${AILELER[a.urun.aile]?.ad || a.urun.aile} — talepte bu tip de geçiyor`);
@@ -349,7 +353,7 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
     if (a.varyant && a.varyant_notu) gerekce.push(`Varyant: ${a.varyant_notu}`);
     sonuc.push({
       kod: a.kod, aile_kodu: a.urun.kod, ad: a.urun.ad, gorsel: a.gorsel, kategori: a.urun.kategori, kaynak: a.urun.kaynak, varyant: a.varyant,
-      _benz: og || adAyni ? 1 : benz, ad_ayni: adAyni || undefined, ogrenilen: og ? { id: og.id, benzerlik: og.benzerlik, neden: og.neden, ifade: og.ifade, kez: og.kez } : undefined, durum, kod_esles: kod, puan: Math.round(puan * 10) / 10, guven, dogrulanan: dogru, talep_ozellik_sayisi: toplam,
+      _benz: og || adAyni || renkSecenek?.kodlar.includes(a.kod) ? 1 : benz, ad_ayni: adAyni || undefined, renk_secenegi: renkSecenek?.kodlar.includes(a.kod) || undefined, ogrenilen: og ? { id: og.id, benzerlik: og.benzerlik, neden: og.neden, ifade: og.ifade, kez: og.kez } : undefined, durum, kod_esles: kod, puan: Math.round(puan * 10) / 10, guven, dogrulanan: dogru, talep_ozellik_sayisi: toplam,
       eslesen: esles, farkli, eksik: [...kismi, ...eksik], talepte_yok: talepteYok, gerekce, celiski: a.urun.celiski || [],
       varyant_farki_bilinmiyor: a.varyant && !a.varyant_notu ? true : undefined,
     });
@@ -357,13 +361,14 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
   const SIRA = { tam: 0, muadil: 1, eksik: 2 };
   // aynı ifade / aynı harici kod için yöneticinin önceki seçimi (teknik olarak elenmediyse) en üstte gösterilir;
   // durumu yine teknik karşılaştırmadan gelir, yani kesin uyum sayılmaz.
-  const ogOnce = x => (x.kod_esles ? 0 : x.ogrenilen?.benzerlik >= 0.95 ? 1 : x.ad_ayni ? 2 : 3);
+  const ogOnce = x => (x.kod_esles ? 0 : x.renk_secenegi ? 1 : x.ogrenilen?.benzerlik >= 0.95 ? 1 : x.ad_ayni ? 2 : 3);
   sonuc.sort((x, y) => (ogOnce(x) - ogOnce(y)) || (SIRA[x.durum] - SIRA[y.durum]) || (y.puan - x.puan) || x.kod.localeCompare(y.kod));
   // aynı modelin farklı renkleri: renk farkı muadil olarak kalır, en üste talep edilen renk gelir
   const uyarilar = [];
   if (!aile) uyarilar.push('Ürün tipi talepten anlaşılamadı; adaylar yalnızca metin benzerliğine göre sıralandı. Elle seçim yapın.');
   if (tes.alternatif.length && !birebir) uyarilar.push(`Talep başka ürün tiplerini de anıyor (${tes.alternatif.map(a => AILELER[a].ad).join(', ')}); ürün tipini kontrol edin.`);
   if (birebir && kodNotu) uyarilar.push(kodNotu);
+  if (renkSecenek) uyarilar.unshift(`${renkSecenek.kod} katalogda birden fazla renkte var (${renkSecenek.kodlar.join(', ')}); talepteki kodda renk eki yok. Otomatik seçim yapılmadı — renk${talep.renk ? '' : ' talepte de belirtilmemiş,'} müşteriden teyit ederek seçin.`);
   for (const c of celiskiler) uyarilar.unshift(c.aciklama);
   let kdKarsilastirma = null;
   if (katalogDisi) {
@@ -380,7 +385,7 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
   if (yd.duzeltilen.length) uyarilar.push(`Yazım düzeltilerek değerlendirildi: ${yd.duzeltilen.map(([a, b]) => `${a} → ${b}`).join(', ')}`);
   for (const o of ogr) if (o.elendi) uyarilar.push(`Öğrenilen eşleştirme ${o.kod} bu talepte teknik olarak uyuşmuyor (${o.elendi}); geçmiş seçime dayanılarak önerilmedi.`);
   if (kodlar.dis.length) uyarilar.push(`Harici model kodu: ${kodlar.dis.join(', ')} — katalog kodu değil; muadil seçimi teknik özelliklere göre yapıldı.`);
-  if (kodlar.ic.length && !birebir && !katalogDisi) uyarilar.push(`${kodlar.ic.join(', ')} katalogda bulunamadı.`);
+  if (kodlar.ic.length && !birebir && !katalogDisi && !renkSecenek) uyarilar.push(`${kodlar.ic.join(', ')} katalogda bulunamadı.`);
   const talepteYok = (TALEPTE_BEKLENEN[aile] || []).filter(k => !talep[k] && !celiskiler.some(c => c.ozellik === k)).map(k => OZELLIKLER[k].ad);
   if (talepteYok.length && aile && !birebir) uyarilar.push(`Talepte belirtilmemiş: ${talepteYok.join(', ')}.`);
   if (katalogDisi) { const i = uyarilar.findIndex(u => u.startsWith(`${katalogDisi.kod} üretici kataloğunda var`)); if (i > 0) uyarilar.unshift(...uyarilar.splice(i, 1)); }
@@ -388,7 +393,7 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
   if (!aile && !birebir) { for (let i = sonuc.length - 1; i >= 0; i--) if (!(sonuc[i]._benz >= 0.34)) sonuc.splice(i, 1); sonuc.sort((x, y) => y.puan - x.puan); }
   // Birden fazla ürün talebi aynı ölçüde karşılıyorsa bunu açıkça belirt (seçim yöneticide)
   let esdeger = [];
-  if (sonuc.length > 1 && !sonuc[0].kod_esles) {
+  if (sonuc.length > 1 && !sonuc[0].kod_esles && !renkSecenek) {
     const ilk = sonuc[0];
     const imza = x => `${x.durum}|${x.eslesen.map(e => e.ozellik).sort().join(',')}|${x.farkli.length}|${!!x.ad_ayni}`;
     esdeger = sonuc.filter(x => imza(x) === imza(ilk) && x.aile_kodu !== ilk.aile_kodu || x === ilk).filter((x, i, arr) => arr.findIndex(y => y.aile_kodu === x.aile_kodu) === i);
@@ -407,6 +412,6 @@ export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, 
     aile, aile_ad: aile ? AILELER[aile].ad : null, talep_ozellik: talep, kodlar, durum,
     adaylar: sonuc.slice(0, limit), aday_sayisi: sonuc.length,
     elenen: elenen.sort((x, y) => y._p - x._p).slice(0, 12).map(({ _p, ...e }) => e), elenen_sayisi: elenen.length,
-    uyarilar, esdeger: esdeger.map(x => x.kod), celiskiler, katalog_disi: katalogDisi ? { ...katalogDisi, karsilastirma: kdKarsilastirma } : null, ogrenilen: ogr.map(o => ({ id: o.id, kod: o.kod, benzerlik: o.benzerlik, neden: o.neden, elendi: o.elendi || null })),
+    uyarilar, renk_secenek: renkSecenek, esdeger: esdeger.map(x => x.kod), celiskiler, katalog_disi: katalogDisi ? { ...katalogDisi, karsilastirma: kdKarsilastirma } : null, ogrenilen: ogr.map(o => ({ id: o.id, kod: o.kod, benzerlik: o.benzerlik, neden: o.neden, elendi: o.elendi || null })),
   };
 }
