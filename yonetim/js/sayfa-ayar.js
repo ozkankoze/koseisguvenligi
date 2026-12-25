@@ -213,6 +213,9 @@ export function Ayarlar({ user }) {
         <div class="grid g2">${F('firma', 'telefon', 'Telefon')}${F('firma', 'whatsapp', 'WhatsApp (ülke koduyla)')}${F('firma', 'eposta', 'E-posta')}${F('firma', 'web', 'Web')}
         ${F('firma', 'vergi_dairesi', 'Vergi dairesi')}${F('firma', 'vergi_no', 'Vergi no')}</div>
         ${F('firma', 'iban', 'IBAN (isteğe bağlı)')}
+        <p class="small muted" style="margin:6px 0 0">KVKK aydınlatma metninde (veri sorumlusu) gösterilenler — boş bırakılan isteğe bağlı alanlar metinde yer almaz:</p>
+        ${F('firma', 'ticari_unvan', 'Ticari unvan / şahıs işletmesinde sahibinin adı soyadı')}
+        <div class="grid g2">${F('firma', 'posta_kodu', 'Posta kodu')}${F('firma', 'kep', 'KEP adresi (isteğe bağlı)')}${F('firma', 'mersis', 'MERSİS no (isteğe bağlı)')}</div>
       </div></div>
       <div class="card"><div class="hd"><h2>Teklif varsayılanları</h2></div><div class="bd frow">
         <div class="grid g2">${F('teklif', 'onek', 'Teklif no öneki', { hint: 'Örn. TKL → TKL-2026-0001' })}${F('teklif', 'gecerlilik_gun', 'Geçerlilik (gün)', { type: 'number' })}
