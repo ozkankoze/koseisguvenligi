@@ -1,5 +1,5 @@
 // Teklif PDF'i (pdfmake, MIT) ve canlı önizleme (pdf.js, Apache-2.0) — tamamen tarayıcıda çalışır.
-import { hitapMetni } from './ortak/hitap.js';
+import { hitapMetni, pdfHitapMetni } from './ortak/hitap.js';
 import { hesapla, fiyatsizKalemler, paraYaz, fiyatYaz, olcekli, PARA_AD, STOK_PDF } from './hesap.js';
 import { tarihYaz, gorselUrl } from './ui.js';
 
@@ -77,8 +77,9 @@ export async function teklifPdfTanimi(t, ayar) {
     // stokta olduğu teyit edilen ürün: "Stokta / Aynı gün kargo" (dar sütunda "Aynı gün kargo" bölünmesin diye "/" sonrası alt satır;
     // ayrı bir sevkiyat notu varsa onun altında kalır)
     const stok = st === 'stokta'
-      ? ['Stokta /\nAynı gün kargo', /^\s*aynı gün kargo\s*$/i.test(it.lead_time || '') ? null : it.lead_time].filter(Boolean).join('\n')
-      : [STOK_PDF[st] || STOK_PDF.teyit, it.lead_time].filter(Boolean).join('\n');
+      ? ['Stokta /\nAynı gün kargo', /^\s*aynı gün kargo\s*$/.test((it.lead_time || '').toLocaleLowerCase('tr')) ? null : it.lead_time].filter(Boolean).join('\n')
+      // stokta olduğu teyit edilmemiş ürünlerde "aynı gün" sevkiyat ibaresi gösterilmez
+      : [STOK_PDF[st] || STOK_PDF.teyit, /ayn[ıi]\s*g[üu]n/.test((it.lead_time || '').toLocaleLowerCase('tr')) ? null : it.lead_time].filter(Boolean).join('\n');
     const row = [
       { text: String(i + 1), alignment: 'center', color: MUT },
       gorseller[i] ? { image: gorseller[i], fit: [32, 32], alignment: 'center' } : { text: '—', alignment: 'center', color: '#BBB' },
@@ -149,7 +150,7 @@ export async function teklifPdfTanimi(t, ayar) {
     },
     { canvas: [{ type: 'rect', x: 0, y: 0, w: GEN, h: 2, color: RED }], margin: [0, 8, 0, 8] },
     { columns: [kutu('MÜŞTERİ', musteri), kutu('TEKLİF KOŞULLARI', kosul)], columnGap: 10 },
-    { text: `${hitapMetni(c.contact, c.salutation)} talebiniz doğrultusunda hazırladığımız fiyat teklifimizi bilgilerinize sunarız.`, fontSize: 8.5, color: '#3B3E45', margin: [0, 8, 0, 6] },
+    { text: `${pdfHitapMetni(c.contact, c.salutation)} talebiniz doğrultusunda hazırladığımız fiyat teklifimizi bilgilerinize sunarız.`, fontSize: 8.5, color: '#3B3E45', margin: [0, 8, 0, 6] },
     {
       table: { headerRows: 1, dontBreakRows: true, widths, body: [bas, ...satirlar] },
       layout: {

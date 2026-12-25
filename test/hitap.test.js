@@ -58,3 +58,10 @@ test('WhatsApp ve e-posta metinleri aynı hitapla başlar; metnin geri kalanı d
     assert.ok(!/,,/.test(m.wa + m.eposta));
   }
 });
+
+test('PDF resmî hitap: "Sayın Yusuf Bey," — ad yoksa "Sayın yetkili,"', async () => {
+  const { pdfHitapMetni } = await import('../yonetim/js/ortak/hitap.js');
+  for (const [c, m, b] of [['Yusuf', 'otomatik', 'Sayın Yusuf Bey,'], ['Yusuf Bey', 'otomatik', 'Sayın Yusuf Bey,'], ['Gül ÜREMİŞ', 'otomatik', 'Sayın Gül Hanım,'],
+    ['Deniz Aksoy', 'otomatik', 'Sayın Deniz Aksoy,'], ['Deniz Aksoy', 'hanim', 'Sayın Deniz Hanım,'], ['', 'otomatik', 'Sayın yetkili,'], ['Satın Alma', 'bey', 'Sayın yetkili,']])
+    assert.equal(pdfHitapMetni(c, m), b, `${c} / ${m}`);
+});

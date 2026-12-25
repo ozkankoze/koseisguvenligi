@@ -93,3 +93,6 @@ export function hitapBelirle(contact, secim = 'otomatik') {
 }
 
 export const hitapMetni = (contact, secim) => hitapBelirle(contact, secim).metin;
+
+// Teklif PDF'i resmî hitapla başlar: "Sayın Yusuf Bey," — ad yoksa önceki gibi "Sayın yetkili,"
+export const pdfHitapMetni = (contact, secim) => { const h = hitapBelirle(contact, secim); return h.ad ? `Sayın ${h.ad},` : 'Sayın yetkili,'; };
