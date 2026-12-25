@@ -2,8 +2,9 @@
 
 > EKED / LOTO kilitleme ve etiketleme ekipmanları kataloğu ve teklif sitesi. Ürünler BD- ile başlayan kodlarla listelenir; fiyat sitede gösterilmez, teklif WhatsApp veya e-posta ile istenir.
 
-- İletişim: 0542 237 12 83 (telefon ve WhatsApp), info@koseisguvenligi.com, Altınşehir Mahallesi, Ermiş Sokak No:12, İstanbul
-- Ürün verisinde ölçü çizimi, teknik föy, sertifika, stok ve teslim süresi bulunmaz; model seçimi ölçü ve marka/model doğrulamasıyla yapılır.
+- İletişim: 0542 237 12 83 (telefon ve WhatsApp), info@koseisguvenligi.com, Altınşehir Mahallesi, Ermiş Sokak No:12, 34775 Ümraniye / İstanbul
+- Bazı ürün sayfalarında üreticinin teknik verisinden alınmış ölçüler bulunur. Ölçü çizimi, sertifika, stok ve teslim süresi sitede yayımlanmaz; model seçimi ölçü ve marka/model doğrulamasıyla yapılır.
+- Emniyet kilitlerine lazerle yazı (üst gövde) ve çoklu alımda sıra numarası (alt gövde) uygulanır.
 
 ## Katalog
 - [Tüm katalog](https://www.koseisguvenligi.com/katalog/)
@@ -22,6 +23,7 @@
 - [Emniyet asma kilidi seçim rehberi](https://www.koseisguvenligi.com/emniyet-asma-kilitler/#secim-rehberi)
 - [Şalter ve sigorta kilidi seçim rehberi](https://www.koseisguvenligi.com/salter-kilitleme-ekipmanlari/#secim-rehberi)
 - [Vana kilidi seçim rehberi](https://www.koseisguvenligi.com/vana-kilitleme-ekipmanlari/#secim-rehberi)
+- [Kilit çoklandırıcı (hasp) seçim rehberi](https://www.koseisguvenligi.com/coklandiricilar/#secim-rehberi)
 
 ## Diğer kilitleme ekipmanları
 - [Diğer kilitleme ekipmanları: NH sigorta, priz, pako şalter, pano kapısı, anahtarlı şalter, akü soketi, direksiyon](https://www.koseisguvenligi.com/diger-kilitleme-ekipmanlari/)
