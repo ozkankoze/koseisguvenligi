@@ -23,7 +23,7 @@ function rol(text) {
 
 // Tablo dışı bölüm başlıkları (koşullar, notlar ...) ve ürün olmayan satırlar
 export const BOLUM_RE = /^\W*(teklif ko[sş]ul|ko[sş]ullar|notlar?\b|not:|a[cç][iı]klamalar?:|[sş]artlar|terms|conditions|remarks|notes?:|[oö]deme (ko[sş]|[sş]ekli|vade)|teslim(at)? (ko[sş]|[sş]ekli|yeri|s[uü]resi)|sayg[iı]lar|imza|onaylayan|haz[iı]rlayan)/i;
-const TOPLAM_RE = /^\W*(genel )?toplam\b|^\W*ara toplam|^\W*kdv\b|^\W*yekun|^\W*total\b|^\W*grand total|^\W*sub ?total/;
+export const TOPLAM_RE = /^\W*(genel )?toplam\b|^\W*ara toplam|^\W*kdv\b|^\W*yekun|^\W*total\b|^\W*grand total|^\W*sub ?total/;
 
 // Başlık satırı: en az bir tanımlayıcı (ad/teknik/kod) + adet ya da sıra; ya da üç farklı rol
 export function basliklariBul(texts, cells, ekCells = []) {
@@ -146,26 +146,61 @@ export function bolumleriAyir(parcalar) {
 export function hucreliTablo(sheets) {
   for (const sh of sheets) {
     const rows = sh.rows.map(r => r.map(c => (c === null || c === undefined ? '' : String(c))));
-    let bas = -1, kol = null;
+    const satirNo = sh.satirNo || rows.map((_, i) => i + 1);
+    const idx = new Map(satirNo.map((n, i) => [n, i]));
+    const merges = sh.merges || [];
+    let bas = -1, kol = null, veriBas = -1;
     for (let i = 0; i < Math.min(rows.length, 30); i++) {
-      const s = basliklariBul(rows[i]);
-      if (s) { bas = i; kol = s.kolonlar.map((k, j) => ({ ...k, index: Math.round(k.x0c) })); break; }
+      let s = basliklariBul(rows[i]);
+      // iki satırlı başlık (birleştirilmiş üst başlık + alt başlıklar): "Ürün Bilgisi" → "Kod | Açıklama"
+      const alt = rows[i + 1];
+      if (alt && rows[i].filter(Boolean).length >= 2 && satirNo[i + 1] === satirNo[i] + 1 && alt.filter(Boolean).length && !alt.some(x => /^\d+([.,]\d+)?$/.test(x.trim()))) {
+        const birlesik = rows[i].map((h, c) => {
+          const ust = h || (merges.find(m => m.r0 === satirNo[i] && c >= m.c0 && c <= m.c1) ? rows[i][merges.find(m => m.r0 === satirNo[i] && c >= m.c0 && c <= m.c1).c0] : '');
+          return [ust, alt[c] || ''].filter(Boolean).join(' ').trim();
+        });
+        for (let c = rows[i].length; c < alt.length; c++) birlesik[c] = alt[c] || '';
+        const s2 = basliklariBul(birlesik);
+        const rolSay = x => (x ? new Set(x.kolonlar.map(k => k.rol.replace(/\d+$/, '')).filter(r => !r.startsWith('bilinmeyen'))).size : 0);
+        if (s2 && rolSay(s2) > rolSay(s)) { s = s2; veriBas = i + 2; }
+      }
+      if (s) { bas = i; kol = s.kolonlar.map(k => ({ ...k, index: Math.round(k.x0c) })); if (veriBas < 0) veriBas = i + 1; break; }
     }
     if (!kol) continue;
+    const rolIndex = r => kol.find(k => k.rol === r)?.index;
+    const capaKol = ['sira', 'adet', 'ad'].map(rolIndex).filter(x => x !== undefined);
+    // veri alanındaki dikey birleştirmeler: çapa sütununda (sıra / adet / ad) ise satırlar tek kalem; diğer sütunlarda değer aşağı kopyalanır
+    const grup = new Map(); // satır index → grup başı index
+    for (const m of merges) {
+      if (m.r1 <= m.r0 || (idx.get(m.r0) ?? -1) < veriBas) continue;
+      const i0 = idx.get(m.r0); if (i0 === undefined) continue;
+      const kapsam = satirNo.map((n, i) => [n, i]).filter(([n]) => n >= m.r0 && n <= m.r1).map(([, i]) => i);
+      if (capaKol.some(c => c >= m.c0 && c <= m.c1)) { for (const i of kapsam) if (!grup.has(i)) grup.set(i, i0); }
+      else for (const i of kapsam) for (let c = m.c0; c <= m.c1; c++) if (!rows[i][c]) rows[i][c] = rows[i0][m.c0] || '';
+    }
     const kayitlar = [], parcalar = rows.slice(0, bas).filter(r => r.some(Boolean)).map(r => ({ text: r.filter(Boolean).join(' '), sonra: false }));
     let bitti = false;
-    for (let i = bas + 1; i < rows.length; i++) {
+    const grupKaydi = new Map();
+    for (let i = veriBas; i < rows.length; i++) {
       const r = rows[i];
       const dolu = r.filter(x => x.trim());
       if (bitti) { if (dolu.length) parcalar.push({ text: dolu.join(' '), sonra: true }); continue; }
       if (!dolu.length) continue;
       const t = dolu.join(' ');
       if (BOLUM_RE.test(norm(t)) || BOLUM_RE.test(t)) { bitti = true; parcalar.push({ text: t, sonra: true }); continue; }
-      const k = { satir_no: i + 1, ham: dolu.join(' | ') };
+      const g = grup.get(i);
+      if (g !== undefined && g !== i && grupKaydi.has(g)) {
+        const k = grupKaydi.get(g);
+        for (const c of kol) { const v = (r[c.index] || '').trim(); if (v && v !== k[c.rol] && !['sira', 'adet', 'birim'].includes(c.rol)) k[c.rol] = k[c.rol] ? `${k[c.rol]}\n${v}` : v; }
+        k.ham += ' | ' + dolu.join(' | ');
+        continue;
+      }
+      const k = { satir_no: satirNo[i], ham: dolu.join(' | ') };
       for (const c of kol) k[c.rol] = (r[c.index] || '').trim();
       kayitlar.push(k);
+      if (g !== undefined) grupKaydi.set(g, k);
     }
-    return { satirlar: satirlariTamamla(kayitlar, kol), bolumler: bolumleriAyir(parcalar), yontem: `tablo başlığı (${sh.name || 'sayfa'})`, kolonlar: kol.map(k => ({ rol: k.rol, baslik: k.baslik })) };
+    return { satirlar: satirlariTamamla(kayitlar, kol), bolumler: bolumleriAyir(parcalar), yontem: `tablo başlığı (${sh.name || 'sayfa'})${merges.length ? ' · birleştirilmiş hücreler' : ''}`, kolonlar: kol.map(k => ({ rol: k.rol, baslik: k.baslik })) };
   }
   return null;
 }

@@ -4,6 +4,8 @@
 import { katalog } from '../katalog.js';
 import { AILELER, kategoriAilesi, norm, PIN, SALTER_SINIF, VANA_TIPI, FIS_TIPI, ANAHTAR, RENK } from './sozluk.js';
 import { ozellikCikar, birlestir, OZELLIKLER } from './ozellik.js';
+import { ureticiUygula } from './uretici.js';
+import { aileTespit } from './motor.js';
 
 // Aileye göre beklenen (kritik) özellikler — eşleştirmede uyuşmazlık adayı eler; eksiklik "teyit gerekir" yapar
 export const PROFIL = {
@@ -11,7 +13,7 @@ export const PROFIL = {
   salter: { kritik: ['salter_sinif', 'pin', 'kol_genislik', 'delik_araligi'], varyant: ['renk'], diger: ['montaj', 'kilit_uyumu', 'kilit_deligi', 'malzeme', 'gerilim'], beklenen: [['salter_sinif'], ['kol_genislik', 'delik_araligi', 'kilit_uyumu', 'kilit_deligi', 'boyut', 'kapasite', 'pin']] },
   vana: { kritik: ['vana_tipi', 'vana_dn'], varyant: ['renk'], diger: ['kol_genislik', 'kilit_uyumu', 'malzeme', 'kapasite', 'kablo_uzunluk'], beklenen: [['vana_tipi'], ['vana_dn', 'kol_genislik', 'boyut']] },
   hasp: { kritik: ['iletken_degil', 'cene_acikligi', 'kelepce_cap', 'kapasite'], varyant: ['renk'], diger: ['malzeme', 'kilit_deligi'], beklenen: [['malzeme', 'iletken_degil'], ['kapasite'], ['cene_acikligi', 'kelepce_cap', 'kilit_deligi', 'boyut']] },
-  fis: { kritik: ['fis_tipi', 'fis_olcu', 'kablo_cap'], varyant: ['renk'], diger: ['boyut', 'kapasite', 'malzeme', 'gerilim'], beklenen: [['fis_tipi'], ['fis_olcu', 'kablo_cap', 'boyut', 'kapasite']] },
+  fis: { kritik: ['fis_tipi', 'fis_olcu', 'kablo_cap'], varyant: ['renk'], diger: ['fis_boy', 'boyut', 'kapasite', 'malzeme', 'gerilim'], beklenen: [['fis_tipi'], ['fis_olcu', 'kablo_cap', 'boyut', 'kapasite']] },
   kablo: { kritik: ['kablo_uzunluk', 'kablo_cap'], varyant: ['renk'], diger: ['kapasite', 'malzeme'], beklenen: [['kablo_uzunluk'], ['kablo_cap'], ['kapasite']] },
   istasyon: { kritik: ['kapasite'], varyant: ['renk'], diger: ['kapak', 'malzeme', 'montaj', 'kanca', 'boyut'], beklenen: [['kapasite', 'kanca', 'boyut']] },
   set: { kritik: ['parca'], varyant: [], diger: [], beklenen: [['parca']] },
@@ -156,6 +158,8 @@ function celiskiler(k) {
   const out = [];
   const c = k.ozellik.cene_malzeme?.deger || [];
   if (c.includes('naylon') && (c.includes('celik') || c.includes('paslanmaz'))) out.push({ ozellik: 'cene_malzeme', aciklama: 'Kaynakta kilit kolu malzemesi hem plastik/naylon hem çelik olarak geçiyor', kaynak: k.ozellik.cene_malzeme.kaynak });
+  // ürün sayfası ile üretici kataloğu arasındaki farklar (hiçbir değer değiştirilmez; manuel inceleme)
+  for (const f of k.uretici?.fark || []) out.push({ ozellik: f.ozellik, aciklama: `Ürün sayfası: ${f.site}${f.varyant ? ` (${f.varyant})` : ''} — üretici kataloğu: ${f.uretici}`, kaynak: [{ alan: 'Üretici kataloğu', ham: f.ham || '', url: f.url }], uretici_fark: true });
   if ((k.ozellik.pin?.deger || []).length > 1) out.push({ ozellik: 'pin', aciklama: 'Birden fazla pim tipi geçiyor', kaynak: k.ozellik.pin.kaynak });
   void TEK;
   return out;
@@ -191,6 +195,7 @@ export function otomatikTaban() {
   const kat = katalog();
   if (cache && cache.version === kat.version) return cache;
   const urunler = kat.items.map(urunKaydi);
+  for (const k of urunler) ureticiUygula(k, { aileTespit, profil: PROFIL[k.aile] || {} });
   for (const k of urunler) { k.es_anlamli = esAnlamlilar(k); k.eksik = eksikler(k); k.celiski = celiskiler(k); }
   ayirtEdiciler(urunler);
   cache = { version: kat.version, urunler, byKod: new Map(urunler.map(u => [u.kod, u])) };

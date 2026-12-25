@@ -62,7 +62,7 @@ export function readXlsx(buf) {
   // sayfa sırası: workbook.xml -> rels
   const wb = files.get('xl/workbook.xml') || '';
   const rels = files.get('xl/_rels/workbook.xml.rels') || '';
-  const relMap = Object.fromEntries([...rels.matchAll(/<Relationship[^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g)].map(m => [m[1], m[2]]));
+  const relMap = Object.fromEntries([...rels.matchAll(/<Relationship\b([^>]*)>/g)].map(m => [/\bId="([^"]+)"/.exec(m[1])?.[1], /\bTarget="([^"]+)"/.exec(m[1])?.[1]]).filter(x => x[0] && x[1]));
   const sheets = [...wb.matchAll(/<sheet[^>]*name="([^"]*)"[^>]*r:id="([^"]+)"/g)].map(m => ({
     name: ent(m[1]), path: 'xl/' + String(relMap[m[2]] || '').replace(/^\/?xl\//, ''),
   })).filter(s => files.has(s.path));
@@ -70,10 +70,13 @@ export function readXlsx(buf) {
   const result = [];
   for (const sh of sheets) {
     const xml = files.get(sh.path);
-    const rows = [];
-    for (const rm of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    const rows = [], satirNo = [];
+    // birleştirilmiş hücreler: <mergeCell ref="A3:A5"/>
+    const merges = [...xml.matchAll(/<mergeCell\b[^>]*ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)].map(m => ({ c0: colIndex(m[1]), r0: +m[2], c1: colIndex(m[3]), r1: +m[4] }));
+    for (const rm of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+      const rno = +(/\br="(\d+)"/.exec(rm[1])?.[1] || rows.length + 1);
       const row = [];
-      for (const cm of rm[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const cm of rm[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const attrs = cm[1]; const inner = cm[2] || '';
         const ref = /r="([A-Z]+\d+)"/.exec(attrs)?.[1];
         const t = /t="([^"]+)"/.exec(attrs)?.[1];
@@ -92,9 +95,9 @@ export function readXlsx(buf) {
         row[i] = String(val).replace(/\s+/g, ' ').trim();
       }
       for (let i = 0; i < row.length; i++) if (row[i] === undefined) row[i] = '';
-      if (row.some(x => x)) rows.push(row);
+      if (row.some(x => x)) { rows.push(row); satirNo.push(rno); }
     }
-    result.push({ name: sh.name, rows });
+    result.push({ name: sh.name, rows, satirNo, merges });
   }
   return result;
 }

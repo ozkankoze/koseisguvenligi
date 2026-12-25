@@ -110,3 +110,49 @@ test('yapıştırılan metin: devam satırları birleşir, yalnızca satır sonu
   const u = metinTablosu('Emniyet asma kilidi 38 mm kırmızı');
   assert.equal(u.satirlar[0].adet, null, '38 mm adet değildir');
 });
+
+// ---------------- V1.3 ----------------
+test('HTML kaynaklı PDF: hücre hücre çizilmiş kenarlıklar ve tablonun altındaki ayrı koşul kutusu', async () => {
+  const a = await analiz('hucre-kenarli.pdf');
+  assert.equal(a.satirlar.length, 4); assert.equal(toplam(a), 21);
+  assert.equal(a.yontem, 'çizgili tablo');
+  assert.ok(a.satirlar.every(s => s.gorsel), 'görseller satırlara bağlı');
+  assert.ok(!a.satirlar.some(s => /Teklif Koşulları|KDV/i.test(s.ham)), 'koşul kutusu ürün değil');
+  assert.ok(a.bolumler.some(b => b.tur === 'kosullar'));
+  assert.equal(a.satirlar[0].oneri.adaylar[0].kod, 'BD-D02');
+  assert.match(a.satirlar[2].teknik, /Naylon kelepçe, 38 mm,\s+sarı, farklı anahtarlı/);
+});
+
+test('teknik şartname: yalnızca ürün tanımlayan maddeler kalem; genel hükümler ayrı', async () => {
+  const a = await analiz('teknik-sartname.pdf');
+  assert.equal(a.yontem, 'teknik şartname (numaralı maddeler)');
+  assert.deepEqual(a.satirlar.map(s => s.sira), ['2.1', '2.2', '2.3', '2.4']);
+  assert.deepEqual(a.satirlar.map(s => s.adet), [20, 10, 6, 4]);
+  assert.ok(!a.satirlar.some(s => /muayene|teslimat|CE uygunluk/i.test(s.ham)));
+  assert.ok(a.bolumler.some(b => b.tur === 'kosullar' && b.maddeler.length === 3));
+  assert.equal(a.satirlar[0].oneri.adaylar[0].kod, 'BD-G01-RED'); assert.equal(a.satirlar[1].oneri.adaylar[0].kod, 'BD-D01');
+});
+
+test('birleştirilmiş hücreli Excel: iki satırlı başlık, birden fazla satıra yayılmış kalem, aşağı kopyalanan bölüm', async () => {
+  const a = await analiz('birlesik-hucreli.xlsx');
+  assert.equal(a.satirlar.length, 4); assert.equal(toplam(a), 12);
+  assert.match(a.yontem, /birleştirilmiş hücreler/);
+  assert.equal(a.satirlar[0].ad, 'Minyatür şalter kilidi');
+  assert.match(a.satirlar[0].teknik, /Pimleri dışa dönük \(POS\)\s+MCB için/);
+  assert.equal(a.satirlar[0].oneri.adaylar[0].kod, 'BD-D01');
+  assert.ok(a.satirlar[2].oneri.adaylar.every(c => !['BD-F01', 'BD-F05'].includes(c.kod)), 'DN100');
+});
+
+test('rakip marka / model kodlu liste', async () => {
+  const a = await analiz('rakip-kodlu.csv');
+  assert.equal(a.satirlar.length, 3);
+  assert.equal(a.satirlar[0].oneri.adaylar[0].kod, 'BD-G01-RED');
+  assert.ok(a.satirlar[0].oneri.uyarilar.some(u => /Rakip ürün/.test(u)));
+  assert.equal(a.satirlar[1].oneri.aile, 'salter');
+});
+
+test('yapıştırılan metin: başta yazan adet ("20 adet ...")', () => {
+  const t = metinTablosu('20 adet emniyet asma kilidi 38 mm kırmızı\nKüresel vana kilidi DN25 4 adet');
+  assert.deepEqual(t.satirlar.map(s => s.adet), [20, 4]);
+  assert.equal(t.satirlar[0].ad, 'emniyet asma kilidi 38 mm kırmızı');
+});

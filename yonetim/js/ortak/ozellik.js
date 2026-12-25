@@ -26,7 +26,8 @@ export const OZELLIKLER = {
   vana_dn: { ad: 'Vana / boru çapı', tur: 'sayi', birim: 'DN' },
   kablo_cap: { ad: 'Kablo çapı', tur: 'sayi', birim: 'mm' },
   kablo_uzunluk: { ad: 'Kablo uzunluğu', tur: 'sayi', birim: 'm' },
-  fis_olcu: { ad: 'Fiş ölçüsü (çap / boy)', tur: 'sayi', birim: 'mm' },
+  fis_olcu: { ad: 'Fiş ölçüsü (çap)', tur: 'sayi', birim: 'mm' },
+  fis_boy: { ad: 'Fiş boyu (uzunluk)', tur: 'sayi', birim: 'mm' },
   boyut: { ad: 'Boyutlar', tur: 'boyut', birim: 'mm' },
   kapasite: { ad: 'Kilit kapasitesi', tur: 'sayi', birim: 'kilit' },
   kanca: { ad: 'Kanca sayısı', tur: 'sayi', birim: 'adet' },
@@ -62,6 +63,12 @@ const aralik = (min, max, yaklasik) => ({ min, max, ...(yaklasik ? { yaklasik: t
 // Bağlama göre ölçü sınıflandırma
 function olcuTuru(once, sonra, aile, deger, birim) {
   const c = `${once} | ${sonra}`;
+  // fiş kilitlerinde fiş boyu (uzunluk) ile çap ayrı özelliklerdir
+  if (aile === 'fis' && /(plug|fis)[^|]{0,20}(range|aralig)?[^|]{0,6}(length|uzunlu|boy)\W*(<=)?\s*$/.test(once)) return 'fis_boy';
+  if (aile === 'fis' && /(^|\W)(length|uzunlugu?|boyu?)\W*(<=)?\s*$/.test(once) && /(plug|fis)/.test(c)) return 'fis_boy';
+  if (aile === 'fis' && /(plug|fis)[^|]{0,30}(dia\.?|cap)\W*(<=)?\s*$/.test(once)) return 'fis_olcu';
+  // çoklandırıcıda üreticinin "lock shackle dia." ifadesi çene (kilit kolu) açıklığıdır (ör. 25 mm / 38 mm)
+  if (aile === 'hasp' && /shackle dia\.?\W*$/.test(once) && deger >= 15) return 'cene_acikligi';
   if (birim === 'm') return /kablo|cable|uzunlu|boy/.test(c) ? 'kablo_uzunluk' : null;
   if (/kablo (cap|olcu|deligi)|cable dia|kablo cap|kablo icin|kablo deligi/.test(c) || (birim === 'mm' && (/(kablo|cable)[^|]{0,32}$/.test(once) || /^\s*(cap|capi|dia)/.test(sonra)) && /kablo|cable/.test(once)) || (/^[^|]{0,30}kablo/.test(sonra) && birim === 'mm') || /kablo (malzeme|olcu)/.test(once)) return 'kablo_cap';
   // başka ürünle kullanılan asma kilidin kolu (uyumluluk) — şalter, vana, fiş, kablo vb. için
@@ -73,7 +80,7 @@ function olcuTuru(once, sonra, aile, deger, birim) {
     return deger <= 12 ? 'kelepce_cap' : 'kelepce_yukseklik';
   }
   if (/cene (acikligi|ic cap)|jaw|cene ic/.test(c) || (aile === 'hasp' && /^\s*(cene|ceneli)\b/.test(sonra))) return 'cene_acikligi';
-  if (/(kol|sap|tetik) (genislig|kalinlig)|handle width|lever|kol genis|maks\.? kol/.test(c)) return 'kol_genislik';
+  if (/(kol|sap|tetik) (genislig|kalinlig)|handle width|handle thickness|lever|kol genis|maks\.? kol|thickness/.test(c)) return 'kol_genislik';
   if (/delik araligi|pin araligi/.test(c)) return 'delik_araligi';
   if (/kilit deligi|delik cap|lock hole|kilitleme deligi/.test(c)) return 'kilit_deligi';
   if (/vana|boru|valve|pipe|\bdn\b|volan/.test(c)) return 'vana_dn';
@@ -141,7 +148,7 @@ export function ozellikCikar(metin, { kaynak = 'metin', aile = null, alan = null
   if (/snap|gecmeli|clap-on/.test(n)) mt.push('gecmeli');
   if (/yapiskan|3m bant|adhesive/.test(n)) mt.push('yapiskan');
   if (/duvar(a)? (monte|montaj|asil)|wall ?mount/.test(n)) mt.push('duvar');
-  if (/tasinabilir|portable|mobil/.test(n)) mt.push('tasinabilir');
+  if (/tasinabilir|portable/.test(n)) mt.push('tasinabilir');
   if (mt.length) ekle(out, 'montaj', mt, kaynak, ham);
   if (/kapaksiz/.test(n)) ekle(out, 'kapak', ['kapaksiz'], kaynak, ham);
   else if (/kapakli|kapak(i)? ile|seffaf kapak|kilitlenebilir kapak/.test(n) && aile === 'istasyon') ekle(out, 'kapak', ['kapakli'], kaynak, ham);
@@ -185,7 +192,9 @@ export function ozellikCikar(metin, { kaynak = 'metin', aile = null, alan = null
     const k = m[4] === 'cm' ? 10 : 1; const a = sayi(m[1]) * k, b = sayi(m[3]) * k;
     if (!(b > a)) continue;
     const once = n.slice(Math.max(0, m.index - 40), m.index) + ' ' + al, sonra = n.slice(m.index + m[0].length, m.index + m[0].length + 25);
-    const tur = olcuTuru(once, sonra, aile, b, 'mm') || (/vana|boru/.test(al) ? 'vana_dn' : /sap|kol/.test(al) ? 'kol_genislik' : null);
+    const yakin = n.slice(Math.max(0, m.index - 24), m.index);
+    const tur = olcuTuru(yakin, '', aile, b, 'mm') || olcuTuru(once, sonra, aile, b, 'mm') || (/vana|boru/.test(al) ? 'vana_dn' : /sap|kol/.test(al) ? 'kol_genislik' : null);
+    if (tur === '_atla') continue;
     if (tur === 'vana_dn') { if (!out.vana_dn) ekle(out, 'vana_dn', aralik(a, b, true), kaynak, ham); }
     else if (tur) ekle(out, tur, aralik(a, b), kaynak, ham);
   }
@@ -200,7 +209,9 @@ export function ozellikCikar(metin, { kaynak = 'metin', aile = null, alan = null
     const cevre = n.slice(Math.max(0, m.index - 3), m.index + m[0].length + 3);
     if (/\d\s*(-|x)\s*$/.test(n.slice(Math.max(0, m.index - 4), m.index + (m[1] ? m[1].length : 0) + 1)) || /^\s*(-|x)\s*\d/.test(n.slice(m.index + m[0].length, m.index + m[0].length + 4))) continue;
     void cevre;
-    let tur = olcuTuru(once, sonra, aile, v, birim);
+    const yakin = n.slice(Math.max(0, m.index - 24), m.index);
+    let tur = olcuTuru(yakin, '', aile, v, birim) || olcuTuru(once, sonra, aile, v, birim);
+    if (tur === '_atla') continue;
     if (!tur) {
       if (/kelepce cap/.test(al)) tur = 'kelepce_cap';
       else if (/kelepce yuksek|olcu \(urun adindaki\)/.test(al) && aile === 'asma') tur = 'kelepce_yukseklik';
@@ -228,6 +239,10 @@ export function ozellikCikar(metin, { kaynak = 'metin', aile = null, alan = null
   }
   for (const m of n.matchAll(/(\d+)\s*(?:\+\s*(\d+)\s*)?(delikli|gozlu|kisilik|kullaniciya kadar)/g)) kap.push([null, +m[1] + (m[2] ? +m[2] : 0), m[0]]);
   for (const m of n.matchAll(/(\d+)\s*kilitli\b/g)) kap.push([null, +m[1], m[0]]);
+  for (const m of n.matchAll(/(?:accommodat\w*|allow\w*|hold\w*|up to|maximum of)\s*(?:with\s*)?(\d+)\s*(?:pcs\.?\s*|pieces\s*)?padlocks?/g)) {
+    if (/(each|per|her bir|her)\b[^.;]{0,40}$/.test(n.slice(Math.max(0, m.index - 45), m.index))) continue; // kanca / delik başına kapasite toplam değil
+    kap.push([null, +m[1], m[0]]);
+  }
   for (const m of n.matchAll(/(\d+)\s*(?:adet\s*)?(?:asma\s*)?kilit\s*\+\s*(\d+)\s*(?:yetkili|kilit|delik)/g)) kap.push([null, +m[1] + +m[2], m[0]]);
   for (const m of n.matchAll(/(\d+)\s*\+\s*(\d+)\b/g)) if (/kapasite|kilit/.test(al) || /kilit|delik/.test(n)) kap.push([null, +m[1] + +m[2], m[0]]);
   if (/kapasite|kilit kapasitesi/.test(al)) { const m = n.match(/^(\d+)\b/); if (m && !kap.length) kap.push([null, +m[1], m[0]]); }

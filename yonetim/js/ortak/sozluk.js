@@ -128,3 +128,58 @@ export function incDN(inc) {
   for (const [i, d] of INC_DN) if (!best || Math.abs(i - inc) < Math.abs(best[0] - inc)) best = [i, d];
   return best && Math.abs(best[0] - inc) <= Math.max(0.13, inc * 0.12) ? best[1] : Math.round(inc * 25);
 }
+
+// ---- Yazım hatası düzeltme (ücretsiz, sözlüğe dayalı): "çoklandırcı", "asma klit", "kelbek vana", "padlok"
+// Sözlükte olmayan kelime, sektör sözlüğündeki tek bir kelimeye 1 (uzun kelimede 2) harf uzaklığındaysa düzeltilir.
+const SOZLUK = new Set(('kilit kilidi kilitleme kilitli asma emniyet salter sigorta otomat minyatur kompakt devre kesici vana kuresel kelebek ' +
+  'surgulu volan flans coklandirici coklayici coklandirma kelepce kelepceli kablo kablolu istasyon istasyonu panosu etiket etiketi pnomatik ' +
+  'baglanti hortum fis fisi priz buton butonu acil stop kapak kapagi naylon plastik celik paslanmaz aluminyum pirinc kirmizi sari mavi yesil ' +
+  'siyah beyaz turuncu mor seffaf anahtar anahtarli farkli ayni master dielektrik iletken olmayan kutu kutusu canta cantasi seti kiti grup ' +
+  'kisisel universal evrensel pimleri pimli disa ice donuk genis tetik kollu kolu sap sapli cene ceneli yuksek yukseklik boy buyuk kucuk orta ' +
+  'kilitlenebilir ayarlanabilir sikistirmali vidali tornavida duvar monte tasinabilir manyetik gaz tupu silindir vinc kumanda dugme anahtari ' +
+  'padlock lockout tagout hasp shackle breaker circuit miniature valve ball butterfly gate plug cable station board kit box nylon steel stainless ' +
+  'aluminum aluminium keyed different alike master insulated nonconductive dielectric universal adjustable portable pneumatic emergency button ' +
+  'switch cover handle jaw wide standard pneumatic cylinder gas red yellow blue green black white orange purple transparent ' +
+  'elektrik elektriksel mekanik hidrolik endustriyel ekipman ekipmani cihaz cihazi aparat aparati kutusu boru borusu hava buhar makine makina ' +
+  'pano panosu uyari tehlike model kodu adet renk renkli govde govdeli tipi teknik detay olcu capi uzunluk genislik kapasite kapasiteli ' +
+  'uyumlu uygun tutucu askı aski tabela levha etiketleme isaretleme lockout tagout electrical mechanical safety industrial device').split(/\s+/));
+const SOZLUK_LIST = [...SOZLUK];
+function uzaklik(a, b, sinir) {
+  if (Math.abs(a.length - b.length) > sinir) return sinir + 1;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    let enAz = Infinity;
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      enAz = Math.min(enAz, d[i][j]);
+    }
+    if (enAz > sinir) return sinir + 1;
+  }
+  return d[a.length][b.length];
+}
+const duzeltCache = new Map();
+export function kelimeDuzelt(w) {
+  if (w.length < 4 || SOZLUK.has(w) || /\d/.test(w)) return w;
+  if (duzeltCache.has(w)) return duzeltCache.get(w);
+  // Türkçe çekim ekleri: sözlük kelimesiyle başlayan kelime (kablosu, vanası, kilitleri) yazım hatası değildir
+  if (SOZLUK_LIST.some(s => s.length >= 4 && (w.startsWith(s) || s.startsWith(w)))) { duzeltCache.set(w, w); return w; }
+  const sinir = w.length >= 8 ? 2 : 1;
+  let en = null, enD = sinir + 1, cok = false;
+  for (const s of SOZLUK_LIST) {
+    if (s.length < 4 || s[0] !== w[0]) continue; // yazım hatalarında ilk harf genellikle doğrudur
+    const dd = uzaklik(w, s, sinir);
+    if (dd < enD) { enD = dd; en = s; cok = false; } else if (dd === enD && dd <= sinir) cok = true;
+  }
+  const r = en && enD <= sinir && !cok ? en : w;
+  duzeltCache.set(w, r);
+  return r;
+}
+// norm() sonrası metin üzerinde çalışır; düzeltilen kelimeleri de döndürür
+export function yazimDuzelt(n) {
+  const duzeltilen = [];
+  const out = n.replace(/[a-z]{4,}/g, w => { const d = kelimeDuzelt(w); if (d !== w) duzeltilen.push([w, d]); return d; });
+  return { metin: out, duzeltilen };
+}

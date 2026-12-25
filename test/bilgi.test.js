@@ -2,6 +2,7 @@
 // Veritabanı gerektirmez. Çalıştırma: node --test test/bilgi.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { otomatikTaban, adaylar, PROFIL } from '../api/_lib/bilgi/tabani.js';
 import { urunOner, aileTespit, kodlariAyikla } from '../api/_lib/bilgi/motor.js';
 import { ozellikCikar } from '../yonetim/js/ortak/ozellik.js';
@@ -26,9 +27,15 @@ test('bilgi tabanı: 347 ürün ve 48 varyant kodu analiz edildi; her ürünün 
   }
 });
 
+const URETICI = JSON.parse(fs.readFileSync(new URL('../api/_lib/bilgi/uretici.json', import.meta.url)));
+const ureticiMetni = new Map(URETICI.kayitlar.map(r => [r.kaynak, [r.baslik, r.ozet, ...(r.secim || []).map(x => x.aciklama)].join(' ')]));
 test('bilgi tabanı: her özelliğin kaynağı var; kaynakta olmayan özellik uydurulmuyor', () => {
   for (const u of taban) for (const [k, v] of Object.entries(u.ozellik)) {
     assert.ok(v.kaynak?.length && v.kaynak.every(s => s.alan), `${u.kod}.${k}: kaynak yok`);
+    if (v.uretici) { // üretici kataloğundan: adres ve metin üretici sayfasında geçmeli
+      for (const s of v.kaynak) assert.ok(s.url && (ureticiMetni.get(s.url) || '').replace(/\s+/g, ' ').includes(s.ham.replace(/\s+/g, ' ').slice(0, 25)), `${u.kod}.${k}: üretici kaynağı doğrulanamadı`);
+      continue;
+    }
     // kaynak metni ürün sayfasında (ad, açıklama, teknik tablo, kod) geçmeli
     const sayfa = [u.ad, u.aciklama, u.kod, ...u.teknik_tablo.map(s => `${s.k} ${s.v}`), ...u.varyantlar.map(x => x.kod)].join(' ');
     for (const s of v.kaynak) if (s.ham && s.alan !== 'Ürün kodu' && s.alan !== 'Ürün tipi') assert.ok(sayfa.includes(s.ham.trim().slice(0, 25)), `${u.kod}.${k}: "${s.ham}" kaynakta yok`);
@@ -72,7 +79,9 @@ test('bilgi tabanı: eksik ve çelişkili bilgiler raporlanıyor (tahmin yapılm
   assert.ok(eksik.length > 0 && eksik.length < taban.length);
   assert.ok(T.byKod.get('BD-D43').ozellik.boyut === undefined, 'D43 boyutu kaynakta yok; tahmin edilmemeli');
   assert.ok(T.byKod.get('BD-G11-RED').celiski.length, 'G11: adı "plastik çene", malzeme alanı "çelik kelepçe" — çelişki işaretlenmeli');
-  assert.ok(T.byKod.get('BD-D24').varyantlar[0].fark_bilinmiyor, 'D24W farkı kaynakta açıklanmamış');
+  // ürün sayfasında açıklanmayan varyant farkı üretici kataloğundan (kaynağı belirtilerek) doldurulur
+  const d24w = T.byKod.get('BD-D24').varyantlar[0];
+  assert.equal(d24w.kod, 'BD-D24W'); assert.match(d24w.not, /Without pedal/); assert.equal(d24w.not_kaynak, 'Üretici kataloğu');
 });
 
 // ---------------- 2) Bütün katalog: kod ve ad ile bulma ----------------

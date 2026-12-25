@@ -48,7 +48,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -266,6 +266,27 @@ CREATE TABLE IF NOT EXISTS kb_changes (
   tur text NOT NULL CHECK (tur IN ('yeni','degisti','kaldirildi','duzeltme')), detay jsonb, user_name text
 );
 CREATE INDEX IF NOT EXISTS kb_changes_kod ON kb_changes(kod, at DESC);
+
+-- V1.3: yönetici düzeltmelerinden öğrenilen eşleştirmeler (müşteri ifadesi → seçilen ürün)
+CREATE TABLE IF NOT EXISTS learned_matches (
+  id serial PRIMARY KEY,
+  phrase text NOT NULL,
+  phrase_norm text NOT NULL,
+  ext_codes jsonb NOT NULL DEFAULT '[]',
+  code text NOT NULL,
+  suggested text,
+  aile text,
+  uses int NOT NULL DEFAULT 1,
+  active boolean NOT NULL DEFAULT true,
+  note text,
+  source_request int,
+  source_line int,
+  created_by int,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS learned_matches_u ON learned_matches(phrase_norm, code);
 
 -- V1.1: veritabanı içi yedekler (sıkıştırılmış JSON)
 CREATE TABLE IF NOT EXISTS backups (

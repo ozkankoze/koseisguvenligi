@@ -324,6 +324,40 @@ test('PDF ve CSV talepleri okunur; metin yapıştırma çalışır; koşullar ay
   assert.equal((await yon.req('request.toQuote', { body: { id: ta.id, currency: 'TRY' } })).status, 400);
 });
 
+test('öğrenme: önerilen yerine seçilen ürün kaydedilir, sonraki benzer talepte öne çıkar; düzenlenir, pasifleştirilir, silinir', async () => {
+  const metin = 'Kurgusal hasp ZQ-881 6 mm kelepçeli dielektrik  2 adet';
+  const t1 = ok(await yon.req('request.upload', { body: { text: metin } }));
+  const r1 = ok(await yon.req('request', { params: { id: t1.id } }));
+  const l = r1.lines[0];
+  assert.notEqual(l.suggestion, 'BD-K42');
+  // yönetici önerilen yerine başka ürünü seçer → öğrenilir
+  ok(await yon.req('request.line', { body: { line_id: l.id, decision: 'manuel', code: 'BD-K42' } }));
+  const list = ok(await yon.req('learned.list'));
+  const k = list.items.find(x => x.code === 'BD-K42');
+  assert.ok(k && k.phrase.includes('ZQ-881') && k.ext_codes.includes('ZQ-881') && k.suggested === l.suggestion);
+  // aynı rakip kodlu yeni talep: öğrenilen ürün öne çıkar, gerekçesi yazılır
+  const t2 = ok(await yon.req('request.upload', { body: { text: 'ZQ-881 dielektrik çoklayıcı 6 mm  5 adet' } }));
+  const l2 = ok(await yon.req('request', { params: { id: t2.id } })).lines[0];
+  assert.equal(l2.suggestion, 'BD-K42');
+  assert.ok(l2.analysis.adaylar[0].gerekce.some(g => /Öğrenilen eşleştirme/.test(g)));
+  assert.notEqual(l2.match_kind, 'birebir');
+  // aynı ifade için ikinci seçim sayacı artırır
+  ok(await yon.req('request.line', { body: { line_id: l.id, decision: 'bekliyor' } }));
+  ok(await yon.req('request.line', { body: { line_id: l.id, decision: 'muadil_onaylandi', code: 'BD-K42' } }));
+  assert.equal(ok(await yon.req('learned.list')).items.find(x => x.id === k.id).uses, 2);
+  // düzenle, pasifleştir, sil
+  assert.equal((await yon.req('learned.save', { body: { id: k.id, code: 'UYDURMA-9' } })).status, 400);
+  ok(await yon.req('learned.save', { body: { id: k.id, code: 'BD-K44', note: 'kontrol edildi' } }));
+  ok(await yon.req('learned.save', { body: { id: k.id, active: false } }));
+  const t3 = ok(await yon.req('request.upload', { body: { text: 'ZQ-881 dielektrik çoklayıcı 6 mm  5 adet' } }));
+  const l3 = ok(await yon.req('request', { params: { id: t3.id } })).lines[0];
+  assert.ok(!l3.analysis.adaylar[0].gerekce.some(g => /Öğrenilen/.test(g)), 'pasif kayıt kullanılmaz');
+  ok(await yon.req('learned.delete', { body: { id: k.id } }));
+  assert.ok(!ok(await yon.req('learned.list')).items.some(x => x.id === k.id));
+  const g = ok(await yon.req('audit', { params: {} }));
+  void g;
+});
+
 test('kötü dosyalar reddedilir', async () => {
   const b64 = s => Buffer.from(s).toString('base64');
   assert.equal((await yon.req('request.upload', { body: { filename: 'x.exe', data: b64('MZ....') } })).status, 415);

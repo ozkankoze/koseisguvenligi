@@ -5,7 +5,8 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import * as worker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import { HttpError } from '../valid.js';
-import { basliklariBul, BOLUM_RE, satirlariTamamla } from './tablo.js';
+import { basliklariBul, BOLUM_RE, TOPLAM_RE, satirlariTamamla } from './tablo.js';
+import { norm } from '../bilgi/sozluk.js';
 
 globalThis.pdfjsWorker = worker;
 const MAX_PAGES = 30;
@@ -52,7 +53,19 @@ async function cizimler(page) {
       if (b.x1 - b.x0 > 6 && b.y1 - b.y0 > 6) gorseller.push(b);
     }
   }
-  return { yatay, dikey, gorseller };
+  // hücre hücre çizilmiş kenarlar (ör. HTML'den üretilen PDF'ler): aynı hizadaki bitişik parçaları tek çizgide birleştir
+  return { yatay: birlestirCizgi(yatay, 'y', 'x0', 'x1'), dikey: birlestirCizgi(dikey, 'x', 'y0', 'y1'), gorseller };
+}
+
+function birlestirCizgi(liste, eksen, a, b) {
+  const sirali = [...liste].sort((p, q) => p[eksen] - q[eksen] || p[a] - q[a]);
+  const out = [];
+  for (const c of sirali) {
+    const son = out.find(o => Math.abs(o[eksen] - c[eksen]) < 1.2 && c[a] <= o[b] + 3 && c[b] >= o[a] - 3);
+    if (son) { son[a] = Math.min(son[a], c[a]); son[b] = Math.max(son[b], c[b]); }
+    else out.push({ ...c });
+  }
+  return out;
 }
 
 // Metin parçalarını görsel satırlara grupla
@@ -195,6 +208,12 @@ function tabloCoz(sayfalar, atlanan) {
     for (const [ust, alt] of sinirlar) {
       const icinde = ici.filter(l => l.y < ust && l.y > alt);
       if (!icinde.length) continue;
+      // tablonun altındaki ayrı çerçeveli kutu (koşullar, notlar, toplamlar): ürün satırı değil, tablo burada biter
+      if (BOLUM_RE.test(icinde[0].text) || TOPLAM_RE.test(norm(icinde[0].text))) {
+        const kalan = ici.filter(l => l.y < ust);
+        bolumler.push(...kalan.map(l => ({ sayfa: s.no, y: l.y, text: l.text, sonra: true })));
+        tabloBitti = true; break;
+      }
       const hucre = {};
       for (const k of kol) hucre[k.rol] = [];
       for (const l of icinde) for (const it of l.items) {

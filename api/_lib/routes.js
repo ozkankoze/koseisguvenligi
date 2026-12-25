@@ -562,7 +562,9 @@ export const ROUTES = {
     const { tabanGetir, kbSenkron } = await import('./bilgi/kb.js');
     await kbSenkron();
     const taban = await tabanGetir();
-    const a = await talepAnaliz(text ? { text } : { buf, ext }, taban);
+    const { ogrenmeHazirla } = await import('./bilgi/motor.js');
+    const ogrenilen = ogrenmeHazirla(await all('SELECT * FROM learned_matches WHERE active'));
+    const a = await talepAnaliz(text ? { text } : { buf, ext }, taban, { ogrenilen });
     return tx(async db => {
       const r = await db.one(`INSERT INTO requests(customer_id, source, title, filename, mime, size, file_data, created_by, ocr, sections, method, notes)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [cid, source, title || filename || 'Talep listesi', filename, mime, buf ? buf.length : null, buf, ctx.user.id, ocr,
@@ -577,6 +579,8 @@ export const ROUTES = {
           [r.id, ++pos, k.raw.slice(0, 2000), k.req_code, k.req_desc, k.qty, JSON.stringify(k.attrs), JSON.stringify(k.candidates), k.suggestion, k.match_kind, k.confidence,
            JSON.stringify(k.warnings), k.seq, k.req_name, k.req_tech, k.unit, k.qty_raw, k.qty_certain, k.page, k.image ? JSON.stringify(k.image) : null, JSON.stringify(k.analysis)]);
       }
+      const kullanilan = [...new Set(a.satirlar.flatMap(s => (s.oneri.ogrenilen || []).filter(o => !o.elendi).map(o => o.id)))];
+      if (kullanilan.length) await db.q('UPDATE learned_matches SET last_used_at=now() WHERE id = ANY($1::int[])', [kullanilan]);
       await audit(ctx, 'talep_yuklendi', 'talep', r.id, { filename, satir: a.satirlar.length, ocr, yontem: a.yontem }, db);
       return { id: r.id, satir: a.satirlar.length };
     });
@@ -607,6 +611,21 @@ export const ROUTES = {
       await db.q(`UPDATE request_lines SET decision=$1, chosen_code=$2, qty=COALESCE($3, qty), decided_by=$4, decided_at=now() WHERE id=$5`,
         [decision, chosen, qty, decision === 'bekliyor' ? null : ctx.user.id, lid]);
       await audit(ctx, 'talep_satiri_karari', 'talep', l.request_id, { satir: l.position, decision, code: chosen }, db);
+      // Önerilen yerine başka ürün seçildiyse: müşteri ifadesi → seçilen kod öğrenilir (sonraki benzer taleplerde
+      // aday olarak öne çıkar; teknik uyuşmazlık varsa yine elenir)
+      if (chosen && (decision === 'manuel' || decision === 'muadil_onaylandi') && chosen !== l.suggestion) {
+        const { ogrenmeMetni, ogrenmeAnahtari, kodlariAyikla } = await import('./bilgi/motor.js');
+        const ifade = ogrenmeMetni({ ad: l.req_name || '', teknik: l.req_tech || '', model: l.req_code && !(l.req_name || '').includes(l.req_code) && !(l.req_tech || '').includes(l.req_code) ? l.req_code : '', ham: l.raw }).slice(0, 1000);
+        const anahtar = ogrenmeAnahtari(ifade);
+        if (anahtar) {
+          const dis = kodlariAyikla(ifade).dis;
+          await db.q(`INSERT INTO learned_matches(phrase, phrase_norm, ext_codes, code, suggested, aile, source_request, source_line, created_by)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+            ON CONFLICT (phrase_norm, code) DO UPDATE SET uses = learned_matches.uses + 1, active = true, updated_at = now(), suggested = EXCLUDED.suggested`,
+            [ifade, anahtar, JSON.stringify(dis), chosen, l.suggestion, l.analysis?.aile || null, l.request_id, l.id, ctx.user.id]);
+          await audit(ctx, 'eslestirme_ogrenildi', 'talep', l.request_id, { ifade: ifade.slice(0, 200), code: chosen, onerilen: l.suggestion }, db);
+        }
+      }
       return db.one('SELECT * FROM request_lines WHERE id=$1', [lid]);
     });
   } },
@@ -677,17 +696,20 @@ export const ROUTES = {
     await kbSenkron();
     const taban = await tabanGetir();
     const v = new V(ctx.query); const qs = v.str('q', { max: 100 }); const aile = v.str('aile', { max: 20 });
-    const filtre = v.oneOf('f', ['eksik', 'celiski', 'onayli', 'duzeltilmis', 'degisen', 'inceleme'], { req: false }); v.done();
+    const filtre = v.oneOf('f', ['eksik', 'celiski', 'onayli', 'duzeltilmis', 'degisen', 'inceleme', 'uretici', 'varyant'], { req: false }); v.done();
+    const ureticiBekleyen = u => !u.onayli && (Object.values(u.ozellik).some(x => x.uretici) || u.varyantlar.some(vr => Object.values(vr.ozellik || {}).some(x => x.uretici)) || (u.uretici?.oneriler || []).length > 0);
+    const varyantBilinmiyor = u => u.varyantlar.some(vr => vr.fark_bilinmiyor);
     const degisen = new Set((await all(`SELECT DISTINCT kod FROM kb_changes WHERE tur IN ('degisti','yeni') AND at > now() - interval '30 days'`)).map(r => r.kod));
     const n = qs ? qs.toLocaleLowerCase('tr') : '';
     const rows = taban.filter(u => (!aile || u.aile === aile) && (!n || `${u.kod} ${u.ad} ${u.varyantlar.map(x => x.kod).join(' ')}`.toLocaleLowerCase('tr').includes(n))
       && (!filtre || (filtre === 'eksik' && u.eksik.length) || (filtre === 'celiski' && u.celiski.length) || (filtre === 'onayli' && u.onayli)
-        || (filtre === 'duzeltilmis' && u.duzeltme) || (filtre === 'degisen' && degisen.has(u.kod)) || (filtre === 'inceleme' && !u.onayli && (u.eksik.length || u.celiski.length))))
+        || (filtre === 'duzeltilmis' && u.duzeltme) || (filtre === 'degisen' && degisen.has(u.kod)) || (filtre === 'inceleme' && !u.onayli && (u.eksik.length || u.celiski.length)) || (filtre === 'uretici' && ureticiBekleyen(u)) || (filtre === 'varyant' && varyantBilinmiyor(u))))
       .map(u => ({ kod: u.kod, ad: u.ad, aile: u.aile, alt_kategori: u.alt_kategori, gorsel: u.gorsel, varyant: u.varyantlar.length, ozellik: Object.keys(u.ozellik).length,
-        eksik: u.eksik, celiski: u.celiski.length, onayli: !!u.onayli, duzeltilmis: !!u.duzeltme, degisti: degisen.has(u.kod) }));
+        eksik: u.eksik, celiski: u.celiski.length, onayli: !!u.onayli, duzeltilmis: !!u.duzeltme, degisti: degisen.has(u.kod), uretici: ureticiBekleyen(u), uretici_var: !!u.uretici?.kaynaklar?.length }));
     const ozet = { urun: taban.length, varyant: taban.reduce((a, u) => a + u.varyantlar.length, 0), eksiksiz: taban.filter(u => !u.eksik.length).length,
       eksik: taban.filter(u => u.eksik.length).length, celiski: taban.filter(u => u.celiski.length).length, onayli: taban.filter(u => u.onayli).length,
-      inceleme: taban.filter(u => !u.onayli && (u.eksik.length || u.celiski.length)).length };
+      inceleme: taban.filter(u => !u.onayli && (u.eksik.length || u.celiski.length)).length, uretici: taban.filter(ureticiBekleyen).length,
+      uretici_kaynakli: taban.filter(u => u.uretici?.kaynaklar?.length).length, varyant_bilinmiyor: taban.filter(varyantBilinmiyor).length };
     return { rows, ozet };
   } },
   'GET kb.item': { fn: async ctx => {
@@ -758,7 +780,45 @@ export const ROUTES = {
     if (!ad && !teknik && !model) throw new HttpError(400, 'Ürün tarifi yazın.');
     const { tabanGetir } = await import('./bilgi/kb.js');
     const { urunOner } = await import('./bilgi/motor.js');
-    return urunOner({ ad: ad || '', teknik: teknik || '', model: model || '' }, await tabanGetir(), { limit: 10 });
+    const { ogrenmeHazirla } = await import('./bilgi/motor.js');
+    const ogrenilen = ogrenmeHazirla(await all('SELECT * FROM learned_matches WHERE active'));
+    return urunOner({ ad: ad || '', teknik: teknik || '', model: model || '' }, await tabanGetir(), { limit: 10, ogrenilen });
+  } },
+
+  // Öğrenilen eşleştirmeler (yönetici düzeltmeleri)
+  'GET learned.list': { fn: async ctx => {
+    const v = new V(ctx.query); const qs = v.str('q', { max: 100 }); v.done();
+    const rows = await all(`SELECT m.*, u.name created_by_name FROM learned_matches m LEFT JOIN users u ON u.id=m.created_by
+      ${qs ? `WHERE m.phrase ILIKE $1 OR m.code ILIKE $1` : ''} ORDER BY m.updated_at DESC LIMIT 500`, qs ? [`%${qs}%`] : []);
+    const { kodBul } = await import('./katalog.js');
+    return { items: rows.map(r => ({ ...r, ad: kodBul(r.code)?.item?.name || null, katalogda: !!kodBul(r.code) })), toplam: rows.length };
+  } },
+  'POST learned.save': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const v = new V(ctx.body); const id = v.int('id', { req: true }); const code = v.str('code', { max: 60, label: 'Ürün kodu' });
+    const phrase = v.str('phrase', { max: 1000, label: 'Müşteri ifadesi' }); const note = v.str('note', { max: 500, label: 'Not' });
+    const active = ctx.body?.active; v.done();
+    const { kodBul } = await import('./katalog.js');
+    const { ogrenmeAnahtari, kodlariAyikla } = await import('./bilgi/motor.js');
+    const eski = await one('SELECT * FROM learned_matches WHERE id=$1', [id]);
+    if (!eski) throw new HttpError(404, 'Kayıt bulunamadı.');
+    let kod = eski.code;
+    if (code) { const f = kodBul(code); if (!f) throw new HttpError(400, `${code} katalogda bulunamadı.`); kod = f.code; }
+    const ifade = phrase || eski.phrase;
+    try {
+      const r = await one(`UPDATE learned_matches SET code=$2, phrase=$3, phrase_norm=$4, ext_codes=$5, note=$6, active=$7, updated_at=now() WHERE id=$1 RETURNING *`,
+        [id, kod, ifade, ogrenmeAnahtari(ifade), JSON.stringify(kodlariAyikla(ifade).dis), note ?? eski.note, typeof active === 'boolean' ? active : eski.active]);
+      await audit(ctx, 'ogrenilen_eslestirme_duzenlendi', 'ayar', String(id), { eski: { code: eski.code, phrase: eski.phrase, active: eski.active }, yeni: { code: r.code, phrase: r.phrase, active: r.active } });
+      return r;
+    } catch (e) { if (e.code === '23505') throw new HttpError(409, 'Bu ifade için bu ürün zaten öğrenilmiş.'); throw e; }
+  } },
+  'POST learned.delete': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const v = new V(ctx.body); const id = v.int('id', { req: true }); v.done();
+    const r = await one('DELETE FROM learned_matches WHERE id=$1 RETURNING *', [id]);
+    if (!r) throw new HttpError(404, 'Kayıt bulunamadı.');
+    await audit(ctx, 'ogrenilen_eslestirme_silindi', 'ayar', String(id), { phrase: r.phrase.slice(0, 200), code: r.code });
+    return { ok: true };
   } },
 
   // Katalog (ürün sayfalarından otomatik)

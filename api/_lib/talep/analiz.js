@@ -2,7 +2,7 @@
 import { pdfTalepOku } from './pdfyapi.js';
 import { satirlariTamamla, bolumleriAyir, hucreliTablo, adetOku, BOLUM_RE } from './tablo.js';
 import { readXlsx, readCsv } from '../xlsx.js';
-import { urunOner } from '../bilgi/motor.js';
+import { urunOner, aileTespit, kodlariAyikla } from '../bilgi/motor.js';
 import { norm } from '../bilgi/sozluk.js';
 import { HttpError } from '../valid.js';
 
@@ -18,7 +18,9 @@ export function metinTablosu(text) {
     const n = norm(t);
     if (/^(sira|no|urun|malzeme|kod)\b.*\b(adet|miktar)\b/.test(n)) continue; // başlık satırı
     if (/^(genel )?toplam\b/.test(n)) continue;
-    const m = t.match(/^(.*?)[\s|;:,-]+(\d+(?:[.,]\d+)?)\s*(adet|ad\.?|pcs|pc|takım|takim|set|kutu|paket)\.?\s*$/i);
+    let m = t.match(/^(.*?)[\s|;:,-]+(\d+(?:[.,]\d+)?)\s*(adet|ad\.?|pcs|pc|takım|takim|set|kutu|paket)\.?\s*$/i);
+    const bas = !m && t.match(/^\s*(\d+(?:[.,]\d+)?)\s*(adet|pcs|takım|takim|set)\b\.?\s*(.+)$/i);
+    if (bas) m = [t, bas[3], bas[1], bas[2]];
     const onceki = satirlar[satirlar.length - 1];
     if (!m && onceki && (/^[(\-–•·]/.test(t) || /^[a-zçğıöşü]/.test(t))) { onceki.ad += ' ' + t; onceki.ham += ' ' + t; continue; }
     let ad = m ? m[1] : t; const a = m ? adetOku(`${m[2]} ${m[3]}`) : { adet: null, birim: null, ham: '', kesin: false };
@@ -28,10 +30,49 @@ export function metinTablosu(text) {
   return { satirlar, bolumler: bolumleriAyir(parcalar), yontem: 'metin satırları' };
 }
 
-export async function talepAnaliz({ buf = null, ext = '', text = null }, taban) {
+// Teknik şartname / numaralı madde düzeni (tablo yok): "2.1 Emniyet asma kilidi – 20 adet: ..." gibi maddeler.
+// Yalnızca ürün tipi ya da katalog kodu içeren maddeler kalem sayılır; genel hükümler (teslim, muayene, belge) ürün değildir.
+const MADDE_RE = /^\s*(?:(\d{1,2}(?:\.\d{1,2}){0,3})[.)]?|madde\s+\d+[.:)]?|[a-h]\))\s+/i;
+const ADET_RE = /(?:[–—-]\s*|\b(?:miktar[ıi]?|adet)\s*[:=]?\s*)(\d+(?:[.,]\d+)?)\s*(adet|ad\.?|pcs|pc|takım|takim|set)\b|^\s*(\d+(?:[.,]\d+)?)\s*(adet|pcs|takım|takim|set)\b|\b(\d+(?:[.,]\d+)?)\s*(adet|pcs)\b/i;
+export function sartnameTablosu(text) {
+  const lines = String(text || '').split(/\r?\n/).map(l => l.replace(/\s+$/, '')).filter(l => l.trim());
+  const paralar = [];
+  for (const l of lines) {
+    if (MADDE_RE.test(l) || !paralar.length) paralar.push({ no: (l.match(MADDE_RE) || [])[1] || null, metin: l.replace(MADDE_RE, '').trim() });
+    else paralar[paralar.length - 1].metin += ' ' + l.trim();
+  }
+  const satirlar = [], genel = [], basliklar = [];
+  for (const p of paralar) {
+    const t = p.metin.replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    const kodlar = kodlariAyikla(t);
+    const tip = aileTespit(t).aile;
+    const m = t.match(ADET_RE);
+    const buyukHarf = t === t.toLocaleUpperCase('tr') && t.length < 90;
+    if ((tip || kodlar.ic.length) && !buyukHarf && (m || /olacakt[ıi]r|uygun|kapasiteli|tip\b/i.test(t))) {
+      const adetMetni = m ? `${m[1] || m[3] || m[5]} ${m[2] || m[4] || m[6]}` : '';
+      const a = m ? adetOku(adetMetni) : { adet: null, birim: null, ham: '', kesin: false };
+      const temiz = m ? t.replace(m[0], ' ').replace(/\s+([,.;:])/g, '$1').replace(/\s{2,}/g, ' ').trim() : t;
+      const [ad, ...kalan] = temiz.split(/\s*[:;]\s+|,\s+(?=[A-ZÇĞİÖŞÜa-zçğıöşü])/);
+      satirlar.push({ sira: p.no || String(satirlar.length + 1), ad: ad.replace(/[.,;:\s–-]+$/, ''), teknik: kalan.join(', ').replace(/[.\s]+$/, '') || null, kod: kodlar.ic[0] || null,
+        adet: a.adet, birim: a.birim, adet_ham: a.ham || adetMetni, adet_kesin: !!a.kesin && a.adet !== null, ham: `${p.no ? p.no + ' ' : ''}${t}`.slice(0, 500) });
+    } else if (buyukHarf) basliklar.push(t);
+    else genel.push(`${p.no ? p.no + ' ' : ''}${t}`);
+  }
+  const bolumler = [];
+  if (basliklar.length) bolumler.push({ tur: 'giris', baslik: 'Belge başlığı ve bölüm başlıkları', metin: basliklar.join('\n') });
+  if (genel.length) bolumler.push({ tur: 'kosullar', baslik: 'Şartnamenin genel maddeleri (ürün değil)', maddeler: genel });
+  return { satirlar, bolumler, yontem: 'teknik şartname (numaralı maddeler)' };
+}
+const sartnameMi = text => {
+  const l = String(text || '').split(/\r?\n/).filter(x => x.trim());
+  return l.filter(x => MADDE_RE.test(x)).length >= 3 && l.some(x => MADDE_RE.test(x) && aileTespit(x).aile);
+};
+
+export async function talepAnaliz({ buf = null, ext = '', text = null }, taban, secenek = {}) {
   let tablo = null;
   const uyarilar = [];
-  if (text) tablo = metinTablosu(text);
+  if (text) tablo = sartnameMi(text) ? sartnameTablosu(text) : metinTablosu(text);
   else if (buf.slice(0, 5).toString() === '%PDF-') {
     const r = await pdfTalepOku(buf);
     if (r) {
@@ -41,9 +82,15 @@ export async function talepAnaliz({ buf = null, ext = '', text = null }, taban) 
       // tablo başlığı bulunamadı: metni satır satır oku, kullanıcıyı uyar
       const { readPdf } = await import('../pdftext.js');
       const sheets = await readPdf(buf);
-      tablo = metinTablosu(sheets.flatMap(s => s.rows.map(r => r.join('    '))).join('\n'));
-      tablo.yontem = 'başlıksız PDF (metin satırları)';
-      uyarilar.push('PDF\'te tablo başlığı (ürün / adet sütunları) bulunamadı; kalemler metin satırlarından çıkarıldı. Satırları belgeyle karşılaştırın.');
+      const duz = sheets.flatMap(s => s.rows.map(r => r.join('    '))).join('\n');
+      if (sartnameMi(duz)) {
+        tablo = sartnameTablosu(duz);
+        uyarilar.push('Belge tablo değil, numaralı madde düzeninde (teknik şartname). Yalnızca ürün tanımlayan maddeler kalem olarak alındı; genel maddeler ayrı gösterildi.');
+      } else {
+        tablo = metinTablosu(duz);
+        tablo.yontem = 'başlıksız PDF (metin satırları)';
+        uyarilar.push('PDF\'te tablo başlığı (ürün / adet sütunları) bulunamadı; kalemler metin satırlarından çıkarıldı. Satırları belgeyle karşılaştırın.');
+      }
     }
   } else if (buf.readUInt32LE(0) === 0x04034b50) {
     tablo = hucreliTablo(readXlsx(buf));
@@ -59,7 +106,7 @@ export async function talepAnaliz({ buf = null, ext = '', text = null }, taban) 
   if (tablo.satirlar.length > 300) throw new HttpError(422, 'Bir talepte en fazla 300 kalem analiz edilebilir.');
   const eksikAdet = tablo.satirlar.filter(s => s.adet === null).length;
   if (eksikAdet) uyarilar.push(`${eksikAdet} kalemde adet okunamadı; teklife aktarmadan önce adedi elle girin.`);
-  const satirlar = tablo.satirlar.map(s => ({ ...s, oneri: urunOner({ ad: s.ad || '', teknik: s.teknik || '', model: s.kod || '' }, taban) }));
+  const satirlar = tablo.satirlar.map(s => ({ ...s, oneri: urunOner({ ad: s.ad || '', teknik: s.teknik || '', model: s.kod || '' }, taban, { ogrenilen: secenek.ogrenilen || [] }) }));
   return { satirlar, bolumler: tablo.bolumler, yontem: tablo.yontem, kolonlar: tablo.kolonlar || null, uyarilar };
 }
 

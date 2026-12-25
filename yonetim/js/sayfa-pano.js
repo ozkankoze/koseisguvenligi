@@ -2,6 +2,7 @@ import { html, useApi, Sayfa, Yukleniyor, Hata, Durum, tarihYaz, zamanYaz, I, Bo
 import { paraYaz, DURUM_AD, PARA_BIRIMLERI } from './hesap.js';
 
 export const ISLEM_AD = {
+  eslestirme_ogrenildi: 'Eşleştirme öğrenildi', ogrenilen_eslestirme_duzenlendi: 'Öğrenilen eşleştirme düzenlendi', ogrenilen_eslestirme_silindi: 'Öğrenilen eşleştirme silindi',
   musteri_eklendi: 'Müşteri eklendi', musteri_guncellendi: 'Müşteri güncellendi', musteri_silindi: 'Müşteri silindi', iletisim_eklendi: 'İletişim kaydı eklendi',
   teklif_olusturuldu: 'Teklif oluşturuldu', teklif_guncellendi: 'Teklif güncellendi', teklif_durumu: 'Teklif durumu değişti', teklif_takip: 'Takip tarihi ayarlandı',
   teklif_kopyalandi: 'Teklif kopyalandı', teklif_revize: 'Teklif revize edildi', teklif_silindi: 'Taslak teklif silindi',

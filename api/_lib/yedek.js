@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { one, all, tx, veritabaniOrtami } from './db.js';
 import { HttpError } from './valid.js';
 
-export const TABLOLAR = ['settings', 'counters', 'customers', 'contact_log', 'images', 'quotes', 'quote_items', 'quote_events', 'requests', 'request_lines', 'kb_overrides', 'kb_state', 'kb_changes', 'audit_log'];
+export const TABLOLAR = ['settings', 'counters', 'customers', 'contact_log', 'images', 'quotes', 'quote_items', 'quote_events', 'requests', 'request_lines', 'kb_overrides', 'kb_state', 'kb_changes', 'learned_matches', 'audit_log'];
 const SAKLA = { otomatik: 14, elle: 10, geri_yukleme_oncesi: 5 };
 const MAKS_ACIK = 300 * 1024 * 1024;
 

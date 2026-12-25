@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useMemo, api, useApi, Sayfa, Yukleniyor, Hata, Bos, I, go, toast, hataGoster, zamanYaz, onayla, debounce } from './ui.js';
 import { OZELLIKLER, OZAD, ozDeger, AILE_AD } from './urunbilgi-ortak.js';
 
-const FILTRE = [['', 'Tümü'], ['inceleme', 'İnceleme gereken'], ['eksik', 'Eksik bilgi'], ['celiski', 'Kaynakta çelişki'], ['onayli', 'Doğrulanmış'], ['duzeltilmis', 'Düzeltilmiş'], ['degisen', 'Son 30 günde değişen']];
+const FILTRE = [['', 'Tümü'], ['inceleme', 'İnceleme gereken'], ['eksik', 'Eksik bilgi'], ['celiski', 'Kaynakta çelişki'], ['onayli', 'Doğrulanmış'], ['duzeltilmis', 'Düzeltilmiş'], ['uretici', 'Üretici bilgisi onay bekliyor'], ['varyant', 'Varyant farkı bilinmiyor'], ['degisen', 'Son 30 günde değişen']];
 
 export function UrunBilgi() {
   const [f, setF] = useState({ q: '', aile: '', f: '' });
@@ -29,7 +29,7 @@ export function UrunBilgi() {
         <td data-l="Özellik" class="r num">${r.ozellik}</td><td data-l="Varyant" class="r num">${r.varyant || '—'}</td>
         <td data-l="Durum" class="small">${r.onayli && html`<span class="pill" style="background:#e9f7ef;color:#1d6b3a">Doğrulandı</span>`}${r.duzeltilmis && html`<span class="pill" style="background:#eef3ff;color:#2a4fa8">Düzeltildi</span>`}
           ${r.eksik.length > 0 && html`<span class="pill" style="background:#fff4e0;color:#8a5a00">Eksik: ${r.eksik.map(k => OZAD[k]).join(', ')}</span>`}${r.celiski > 0 && html`<span class="pill" style="background:#fff0f0;color:#a11">Çelişki</span>`}
-          ${r.degisti && html`<span class="pill">Değişti</span>`}</td></tr>`)}</tbody></table></div>` : html`<${Bos} title="Ürün bulunamadı" />`}</div>`}
+          ${r.uretici && html`<span class="pill" style="background:#fff4e0;color:#8a5a00">Üretici onayı bekliyor</span>`}${r.degisti && html`<span class="pill">Değişti</span>`}</td></tr>`)}</tbody></table></div>` : html`<${Bos} title="Ürün bulunamadı" />`}</div>`}
   </${Sayfa}>`;
 }
 
@@ -119,8 +119,9 @@ export function UrunBilgiSayfasi({ kod, user }) {
           const ac = duz.duzenle[k];
           return html`<tr class=${ov ? 'duz' : ''}><td>${OZAD[k]}</td>
             <td>${ac ? html`<${DegerGirdi} k=${k} v=${v} onChange=${x => setOz(k, x)} />` : v === null ? html`<i class="muted">Bilinmiyor (elle işaretlendi)</i>` : ozDeger(k, v)}</td>
-            <td class="kay">${ov ? (duz.ozellik[k] === null ? 'Yönetici: bilinmiyor' : 'Yönetici düzeltmesi') : (v?.kaynak || []).map(s => html`<div title=${s.ham}>${s.alan}${s.ham ? `: "${s.ham.slice(0, 70)}${s.ham.length > 70 ? '…' : ''}"` : ''}</div>`)}</td>
+            <td class="kay">${ov ? (duz.ozellik[k] === null ? 'Yönetici: bilinmiyor' : 'Yönetici düzeltmesi') : html`${v?.uretici && html`<span class="pill" style="background:#fff4e0;color:#8a5a00">Üretici kataloğu · onay bekliyor</span>`}${(v?.kaynak || []).map(s => html`<div title=${s.ham}>${s.url ? html`<a href=${s.url} target="_blank" rel="noopener">${s.alan}</a>` : s.alan}${s.ham ? `: "${s.ham.slice(0, 70)}${s.ham.length > 70 ? '…' : ''}"` : ''}</div>`)}`}</td>
             ${yon && html`<td class="r" style="white-space:nowrap"><button class="btn s" onClick=${() => setDuz(d => ({ ...d, duzenle: { ...d.duzenle, [k]: !ac } }))}>${ac ? 'Bitti' : 'Düzelt'}</button>
+              ${!ov && v?.uretici && html`<button class="btn s" title="Üretici kataloğundaki değeri doğrulanmış bilgi olarak kaydet" onClick=${() => setOz(k, { deger: v.deger, not: 'Üretici kataloğundan onaylandı' })}>Onayla</button>`}
               ${!ov && html`<button class="btn s g" title="Kaynakta yanlış çıkarılmış; eşleştirmede kullanma" onClick=${() => setOz(k, null)}>Bilinmiyor</button>`}
               ${ov && html`<button class="btn s g" onClick=${() => setDuz(d => { const o = { ...d.ozellik }; delete o[k]; return { ...d, ozellik: o }; })}>Geri al</button>`}</td>`}</tr>`;
         })}
@@ -131,6 +132,14 @@ export function UrunBilgiSayfasi({ kod, user }) {
         <button class="btn s" disabled=${!ek} onClick=${() => { setDuz(d => ({ ...d, duzenle: { ...d.duzenle, [ek]: true }, ozellik: { ...d.ozellik, [ek]: undefined } })); setEk(''); }}>Ekle</button>
         <span class="small muted">Yalnızca kaynakla doğruladığınız bilgileri girin. Kaydettiğiniz değerler katalog senkronunda korunur.</span></div>`}
     </div>
+
+    ${u.uretici && html`<div class="card" data-uretici><div class="hd"><h2>Üretici kataloğu karşılaştırması</h2></div><div class="bd small" style="display:grid;gap:8px">
+      ${u.uretici.kaynaklar.length ? html`<div>Kaynak: ${u.uretici.kaynaklar.map(k => html`<a href=${k.url} target="_blank" rel="noopener" style="margin-right:10px">${k.xh} — ${k.baslik}</a>`)}</div>` : html`<div class="muted">Üretici sayfası bulunamadı ya da ürün tipi uyuşmadığı için kullanılmadı.</div>`}
+      ${u.uretici.supheli?.length > 0 && html`<div style="color:var(--warn)">Kod eşleşiyor ama ürün tipi farklı görünen üretici sayfası kullanılmadı: ${u.uretici.supheli.map(x => x.baslik).join(', ')}</div>`}
+      <div>Uyuşan: ${u.uretici.uyusan.length ? u.uretici.uyusan.map(k => OZAD[k.split('.').pop()] || k).join(', ') : '—'} · Üreticiden eklenen (onay bekliyor): ${u.uretici.eklenen.length ? u.uretici.eklenen.map(k => (k.includes('.') ? k.split('.')[0] + ' ' : '') + (OZAD[k.split('.').pop()] || k)).join(', ') : '—'}</div>
+      ${u.uretici.fark.length > 0 && html`<div><b>Ürün sayfası ile üretici kataloğu farklı — manuel inceleme:</b><ul style="margin:4px 0 0;padding-left:18px">${u.uretici.fark.map(f => html`<li>${OZAD[f.ozellik]}${f.varyant ? ` (${f.varyant})` : ''}: ürün sayfası <b>${f.site}</b>, üretici <b>${f.uretici}</b> <span class="muted">"${(f.ham || '').slice(0, 90)}"</span></li>`)}</ul><span class="muted">Hiçbir değer otomatik değiştirilmedi; ürün sayfasındaki değer kullanılıyor.</span></div>`}
+      ${u.uretici.oneriler?.length > 0 && html`<div><b>Düzeltme önerisi (onayınızı bekliyor):</b><ul style="margin:4px 0 0;padding-left:18px">${u.uretici.oneriler.map(o => html`<li>${OZAD[o.ozellik]}: ${o.gerekce} ${yon && html`<button class="btn s" onClick=${() => setOz(o.ozellik, { deger: o.deger, not: 'Üretici kataloğu ile düzeltildi: ' + o.ham })}>Öneriyi uygula</button>`}</li>`)}</ul></div>`}
+    </div></div>`}
 
     ${u.varyantlar.length > 0 && html`<div class="card"><div class="hd"><h2>Varyantlar</h2></div><div class="bd"><table class="kbo"><thead><tr><th>Kod</th><th>Varyanta özel bilgi</th><th>Kaynaktaki not</th></tr></thead><tbody>
       ${u.varyantlar.map(v => html`<tr><td><span class="code">${v.kod}</span></td><td>${Object.entries(v.ozellik).map(([k, x]) => html`<span class="pill">${OZAD[k]}: ${ozDeger(k, x)}</span>`)}${!Object.keys(v.ozellik).length && html`<span class="muted small">—</span>`}</td>

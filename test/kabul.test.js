@@ -1,0 +1,132 @@
+// V1.3 kabul testleri: 371 sipariş kodunun tamamı, doğal müşteri ifadeleri (TR / EN / yazım hatalı), karıştırılabilir ürünler,
+// üretici kataloğu karşılaştırması, rakip model kodları, öğrenilen eşleştirmeler ve (varsa) gerçek Hisar belgesi.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { otomatikTaban } from '../api/_lib/bilgi/tabani.js';
+import { urunOner, ogrenmeHazirla } from '../api/_lib/bilgi/motor.js';
+import { kabulOlc } from '../api/_lib/bilgi/kabul.js';
+import { talepAnaliz, satirKaydi } from '../api/_lib/talep/analiz.js';
+
+const T = otomatikTaban(); const taban = T.urunler;
+const oner = (ad, teknik = '', model = '', ek = {}) => urunOner({ ad, teknik, model }, taban, { limit: 400, ...ek });
+const ilk = r => r.adaylar[0]?.kod;
+
+test('katalog geneli: 371 kodun tamamı; kod, ad, TR / EN / yazım hatalı ifadeler ve teknik ikizler', () => {
+  const s = kabulOlc(taban);
+  assert.equal(s.toplam, 371);
+  assert.equal(s.kod, 371, 'tam kodla her ürün ilk sırada');
+  assert.equal(s.kodKucuk, 371, 'küçük harf / boşluklu kod ("bd d01") ilk sırada');
+  assert.ok(s.ad.ilk >= 368, `benzersiz katalog adıyla ilk sırada: ${s.ad.ilk}`);
+  assert.equal(s.ad.ilk5, 371);
+  assert.ok(s.kume.icinde / s.kume.n >= 0.97, `özellik ifadesiyle ürün elenmeden en iyi aday kümesinde: ${s.kume.icinde}/${s.kume.n}`);
+  assert.ok(s.tr.ilk5 / s.tr.n >= 0.9 && s.en.ilk5 / s.en.n >= 0.9, 'TR ve EN ifadelerde ilk 5 oranı %90+');
+  assert.ok(s.yazim.ilk5 / s.yazim.n >= 0.9, 'yazım hatalı ifadelerde ilk 5 oranı %90+');
+  assert.ok(s.ikiz.n >= 120);
+  assert.deepEqual(s.ikiz.sizan, [], 'kritik özelliği farklı ikiz talepte ürün tam / muadil önerilmemeli');
+});
+
+test('karıştırılabilir ürünler: pim yönü, vana tipi ve aralığı, çene malzemesi, kapasite, anahtar, şalter uyumu', () => {
+  // pim yönü
+  for (const [ifade, bek, yasak] of [['POS', 'BD-D01', ['BD-D02', 'BD-D04', 'BD-D03']], ['PIS', 'BD-D02', ['BD-D01', 'BD-D04', 'BD-D03']], ['POW', 'BD-D04', ['BD-D01', 'BD-D02']], ['TBLO', 'BD-D03', ['BD-D01', 'BD-D02']]]) {
+    const r = oner(`minyatür şalter kilidi ${ifade}`);
+    assert.equal(ilk(r), bek, ifade); for (const y of yasak) assert.ok(!r.adaylar.some(a => a.kod === y), `${ifade} talebinde ${y}`);
+  }
+  // vana tipi ve ölçü aralığı
+  const kel = oner('kelebek vana kilidi'); assert.ok(kel.adaylar.every(a => !['BD-F01', 'BD-F02', 'BD-F05'].includes(a.kod)));
+  const kur = oner('küresel vana kilidi', 'DN200'); assert.ok(kur.adaylar.every(a => !['BD-F01', 'BD-F05', 'BD-F05A'].includes(a.kod)));
+  // çene malzemesi: naylon ↔ çelik
+  const nay = oner('emniyet asma kilidi', 'naylon kelepçe 38 mm kırmızı');
+  assert.ok(!nay.adaylar.some(a => a.kod === 'BD-G01-RED' && a.durum !== 'eksik'));
+  // kapasite: 13 kilitlik kutu talebine 12'lik kutu uygun değil
+  const kap = oner('grup kilitleme kutusu', '20 kilit kapasiteli');
+  assert.ok(!kap.adaylar.some(a => a.kod === 'BD-X04' && a.durum !== 'eksik'));
+  // anahtar sistemi: KA talebinde yalnızca KD sunan ürün kesin uyum sayılmaz
+  const ka = oner('emniyet asma kilidi', 'aynı anahtarlı (KA), çelik kelepçe 38 mm, kırmızı');
+  assert.ok(ka.adaylar[0].eslesen.some(x => x.ozellik === 'anahtar') || ka.adaylar[0].durum !== 'tam');
+  // şalter uyumu: MCCB talebinde yalnızca MCB'ye uygun ürün tam uyumlu değildir
+  const mccb = oner('kompakt şalter (MCCB) kilidi');
+  assert.ok(!mccb.adaylar.some(a => a.kod === 'BD-D01' && a.durum === 'tam'));
+});
+
+test('üretici kataloğu: varyant farkları ve eksikler kaynağıyla tamamlanır, site değerleri değiştirilmez, onaysız bilgi kesin uyum sayılmaz', () => {
+  const d24 = T.byKod.get('BD-D24');
+  assert.equal(d24.varyantlar.find(v => v.kod === 'BD-D24W').not, 'Üretici: Without pedal');
+  assert.ok(d24.uretici.kaynaklar[0].url.startsWith('https://www.oshalock.com/'));
+  // K45: üretici "Shackle Dia.: 3mm, 4 padlocks" → 6 mm talepte elenir
+  const k = oner('Dielektrik Çoklayıcı (Hasp)', 'LSP-DEH-Y6 (4 Kilit Kapasiteli, 6 mm Kelepçe)');
+  assert.ok(k.elenen.some(e => e.kod === 'BD-K45')); assert.equal(ilk(k), 'BD-K46');
+  // yalnızca üreticiden gelen kritik bilgiyle doğrulanan aday "tam" değil "muadil"
+  const k42 = k.adaylar.find(a => a.kod === 'BD-K42');
+  assert.ok(k42 && k42.durum !== 'tam' && k42.eslesen.some(x => x.uretici));
+  // ürün sayfası değeri asla üretici değeriyle ezilmez; fark manuel incelemeye düşer
+  for (const u of taban) for (const f of u.uretici?.fark || []) {
+    const site = f.varyant ? u.varyantlar.find(v => v.kod === f.varyant)?.ozellik?.[f.ozellik] || u.ozellik[f.ozellik] : u.ozellik[f.ozellik];
+    assert.ok(site && !site.uretici, `${u.kod}.${f.ozellik}`);
+    assert.ok(u.celiski.some(c => c.uretici_fark), `${u.kod} fark çelişki listesinde`);
+  }
+  // G11–G18 çelişkisi: üretici "Insulated" başlığı naylon kilit kolunu doğruluyor → düzeltme ÖNERİSİ (uygulanmaz)
+  const g11 = T.byKod.get('BD-G11-RED');
+  assert.ok(g11.uretici.oneriler.some(o => o.ozellik === 'cene_malzeme' && o.deger[0] === 'naylon'));
+  assert.deepEqual([...g11.ozellik.cene_malzeme.deger].sort(), ['celik', 'naylon'], 'öneri onaylanmadan değer değişmez');
+});
+
+test('rakip marka / model kodları: doğrulanmış model bilgisi kaynağıyla kullanılır, muadil kesin uyum sayılmaz', () => {
+  const r = oner('Thermoplastic safety padlock red', 'Master Lock 410RED');
+  assert.equal(ilk(r), 'BD-G01-RED'); assert.equal(r.adaylar[0].durum, 'muadil');
+  assert.ok(r.talep_ozellik.kelepce_yukseklik.kaynak[0].url.includes('masterlock.com'));
+  assert.ok(r.uyarilar.some(u => /Rakip ürün: Master Lock 410/.test(u)));
+  const b = oner('Breaker lockout', 'Brady model X123');
+  assert.ok(b.uyarilar.some(u => /Rakip marka: Brady/.test(u)));
+  // talepte açıkça yazan bilgi rakip bilgisinden önce gelir
+  const n = oner('Master Lock 410RED benzeri asma kilit', 'naylon kelepçe');
+  assert.deepEqual(n.talep_ozellik.cene_malzeme.deger, ['naylon']);
+});
+
+test('yazım hataları ve çekim ekleri: anlam değiştirilmeden düzeltilir', () => {
+  const r = oner('emnyet asma klit', 'çelik kelepçe 38 mm kırmzı');
+  assert.equal(ilk(r), 'BD-G01-RED'); assert.ok(r.uyarilar.some(u => /Yazım düzeltilerek/.test(u)));
+  const e = oner('Elektrik fiş kilidi'); assert.ok(!e.talep_ozellik.iletken_degil, '"elektrik" kelimesi "dielektrik" yapılmaz');
+  const g = oner('Güç kablosu kilitleme ekipmanı'); assert.equal(g.aile, 'fis', '"kablosu" çekim ekidir, "kablolu" yapılmaz');
+});
+
+test('birden fazla ürün aynı özellikleri karşılıyorsa açıkça belirtilir', () => {
+  const r = oner('Ayarlanabilir Kablo Kilitleme Ekipmanı');
+  assert.ok(r.esdeger.length >= 2); assert.ok(r.uyarilar.some(u => /bu adı taşıyan/.test(u)));
+  const v = oner('küresel vana kilidi', 'DN25');
+  assert.ok(v.esdeger.length >= 2 && v.uyarilar.some(u => /aynı ölçüde karşılıyor/.test(u)));
+});
+
+test('öğrenilen eşleştirme: aynı ifade / rakip kodda öne çıkar, teknik uyuşmazlıkta geçmiş seçime dayanılmaz', () => {
+  const og = ogrenmeHazirla([
+    { id: 1, phrase: 'Dielektrik Çoklayıcı (Hasp) · LSP-DEH-Y6 (4 Kilit Kapasiteli, 6 mm Kelepçe)', ext_codes: ['LSP-DEH-Y6'], code: 'BD-K43', uses: 2 },
+    { id: 2, phrase: 'Hasp XYZ-77', ext_codes: ['XYZ-77'], code: 'BD-K45', uses: 1 },
+  ]);
+  const r = oner('Dielektrik Çoklayıcı (Hasp)', 'LSP-DEH-Y6 (4 Kilit Kapasiteli, 6 mm Kelepçe)', '', { ogrenilen: og });
+  // K43 kelepçesi 6,5 mm (6 mm talebe göre fark) — elenmediyse öne çıkar, durum teknik karşılaştırmadan gelir
+  const k43 = r.adaylar.find(a => a.kod === 'BD-K43');
+  if (k43) { assert.equal(ilk(r), 'BD-K43'); assert.ok(k43.gerekce.some(g => /Öğrenilen eşleştirme/.test(g))); assert.notEqual(k43.durum, 'tam'); }
+  else assert.ok(r.uyarilar.some(u => /Öğrenilen eşleştirme BD-K43 bu talepte teknik olarak uyuşmuyor/.test(u)));
+  // aynı rakip kod, ama teknik olarak uyuşmayan geçmiş seçim (K45: 3 mm) → önerilmez, uyarı verilir
+  const r2 = oner('Hasp 6 mm kelepçeli dielektrik', 'XYZ-77', '', { ogrenilen: og });
+  assert.ok(!r2.adaylar.some(a => a.kod === 'BD-K45'));
+  assert.ok(r2.uyarilar.some(u => /BD-K45 bu talepte teknik olarak uyuşmuyor/.test(u)));
+  // pasif kayıt kullanılmaz
+  assert.equal(ogrenmeHazirla([{ id: 3, phrase: 'x', code: 'BD-K45', active: false }]).length, 0);
+});
+
+test('gerçek Hisar Makina belgesi (yalnızca yerelde; müşteri belgesi depoya konmaz)', { skip: !process.env.HISAR_PDF && 'HISAR_PDF tanımlı değil' }, async () => {
+  const a = await talepAnaliz({ buf: fs.readFileSync(process.env.HISAR_PDF), ext: 'pdf' }, taban);
+  assert.equal(a.satirlar.length, 7);
+  assert.equal(a.satirlar.reduce((s, x) => s + x.adet, 0), 19);
+  assert.deepEqual(a.satirlar.map(s => s.adet), [2, 2, 2, 2, 1, 2, 8]);
+  assert.ok(a.satirlar.every(s => s.gorsel), 'her kalemin görseli satıra bağlı');
+  assert.ok(a.bolumler.some(b => b.tur === 'kosullar' && b.maddeler.length === 3));
+  const k = a.satirlar.map(satirKaydi);
+  assert.equal(k[0].suggestion, 'BD-D01'); assert.equal(k[1].suggestion, 'BD-D02'); assert.equal(k[2].suggestion, 'BD-F01');
+  assert.ok(k.every(x => !/TIPI2|X50/.test(x.req_code || '')));
+  assert.ok(a.satirlar[3].oneri.adaylar.some(c => c.kod === 'BD-D24W'));
+  assert.ok(a.satirlar[4].oneri.adaylar.some(c => c.kod === 'BD-D43'));
+  assert.equal(k[5].suggestion, 'BD-K46'); assert.ok(a.satirlar[5].oneri.elenen.some(e => e.kod === 'BD-K45'));
+  assert.equal(k[6].suggestion, 'BD-G01-RED');
+});

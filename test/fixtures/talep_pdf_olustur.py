@@ -127,3 +127,91 @@ wb.save(os.path.join(D, 'cok-satirli.xlsx'))
 open(os.path.join(D, 'karisik.csv'), 'w', encoding='utf-8').write(
     'Kod;Ürün;Adet\nMSL-S31;Emniyet asma kilidi 38 mm çelik kelepçe;12\n;Fiş kilitleme kutusu kablo 25 mm;\nZZ-1;Kelebek vana kilidi;3\n')
 print('ok')
+
+# ---------------- V1.3 ----------------
+# 7) HTML'den üretilmiş PDF benzeri: her hücre ayrı dikdörtgen kenarlıkla çizilir (gerçek Hisar belgesi WeasyPrint ile böyle),
+#    tablonun altında ayrı çerçeveli "Teklif Koşulları" kutusu. KURGUSAL içerik.
+c = canvas.Canvas(os.path.join(D, 'hucre-kenarli.pdf'), pagesize=A4)
+W, Hh = A4
+c.setFont('DVB', 14); c.drawString(40, Hh - 50, 'SATIN ALMA TALEP FORMU')
+c.setFont('DV', 9); c.drawString(40, Hh - 66, 'Kurgusal Plastik San. — bakım departmanı. Aşağıdaki kalemler için teklif rica ederiz.')
+kol = [(40, 70, 'No'), (70, 150, 'Görsel'), (150, 300, 'Malzeme Adı'), (300, 470, 'Teknik Özellik'), (470, 555, 'Miktar')]
+satirlar7 = [
+    ('1', 'BD-D02', ['Minyatür sigorta kilidi', '(pimler içeride / PIS)'], ['Otomat sigortalar için'], '4 Adet'),
+    ('2', 'BD-F21', ['Kelebek vana kilidi'], ['Kol genişliği 30 mm\'ye kadar'], '3 Adet'),
+    ('3', 'BD-G12-YLW', ['Emniyet asma kilidi'], ['Naylon kelepçe, 38 mm,', 'sarı, farklı anahtarlı'], '12 Adet'),
+    ('4', 'BD-L01', ['Kablolu kilitleme cihazı'], ['3,5 mm x 2,4 m çelik kablo'], '2 Adet'),
+]
+def kutu(x0, y0, x1, y1):  # dört kenar ayrı ayrı (hücre başına)
+    c.rect(x0, y0, x1 - x0, y1 - y0, stroke=1, fill=0)
+y = Hh - 100; hh = 22
+c.setLineWidth(0.6)
+for x0, x1, t in kol:
+    kutu(x0, y - hh, x1, y); c.setFont('DVB', 9); c.drawString(x0 + 4, y - 14, t)
+y -= hh
+for no, kod, ad, tek, adet in satirlar7:
+    rh = 46
+    for x0, x1, _ in kol: kutu(x0, y - rh, x1, y)
+    c.setFont('DV', 9); c.drawString(44, y - 26, no)
+    im = PImage.open(os.path.join(ROOT, 'urunler', f'{kod.lower()}.webp')).convert('RGB'); b = io.BytesIO(); im.save(b, 'PNG'); b.seek(0)
+    from reportlab.lib.utils import ImageReader
+    c.drawImage(ImageReader(b), 92, y - 42, 36, 36)
+    for i, t in enumerate(ad): c.drawString(154, y - 18 - i * 11, t)
+    for i, t in enumerate(tek): c.drawString(304, y - 18 - i * 11, t)
+    c.drawString(474, y - 26, adet)
+    y -= rh
+y -= 14
+c.rect(40, y - 60, 515, 60, stroke=1, fill=0)
+c.setFont('DVB', 9); c.drawString(48, y - 16, 'Teklif Koşulları:')
+c.setFont('DV', 9); c.drawString(56, y - 30, '• Fiyatlar KDV hariç olmalıdır.'); c.drawString(56, y - 42, '• Teslim süresi belirtilmelidir.')
+c.save()
+
+# 8) Teknik şartname: tablo yok, numaralı maddeler; genel maddeler ürün değildir
+c = canvas.Canvas(os.path.join(D, 'teknik-sartname.pdf'), pagesize=A4)
+y = Hh - 50
+satirlar8 = [
+    ('DVB', 'KİLİTLEME VE ETİKETLEME (LOTO) EKİPMANLARI TEKNİK ŞARTNAMESİ'),
+    ('DV', ''),
+    ('DVB', '1. GENEL HÜKÜMLER'),
+    ('DV', '1.1 Malzemeler yeni ve kullanılmamış olacaktır. Teslimat 30 gün içinde yapılacaktır.'),
+    ('DV', '1.2 Yüklenici, ürünlerin CE uygunluk belgelerini teslim edecektir.'),
+    ('DVB', '2. MALZEME ÖZELLİKLERİ'),
+    ('DV', '2.1 Emniyet asma kilidi – 20 adet: Kilit kolu çelik, kelepçe yüksekliği 38 mm, gövde kırmızı,'),
+    ('DV', '      her kilidin anahtarı farklı (KD) olacaktır.'),
+    ('DV', '2.2 Minyatür devre kesici (MCB) kilidi, pimleri dışa dönük (POS) tip – 10 adet.'),
+    ('DV', '2.3 Küresel vana kilidi; DN15–DN50 vanalara uygun olacaktır. Miktar: 6 adet.'),
+    ('DV', '2.4 İletken olmayan (dielektrik) çoklandırıcı, en az 4 kilit kapasiteli – 4 adet.'),
+    ('DVB', '3. MUAYENE VE KABUL'),
+    ('DV', '3.1 Kabul muayenesi idarenin belirleyeceği komisyonca yapılacaktır.'),
+]
+for f, t in satirlar8:
+    c.setFont(f, 9.5 if f == 'DV' else 10.5); c.drawString(40, y, t); y -= 16
+c.save()
+
+# 9) Birleştirilmiş hücreli Excel: iki satırlı başlık (üstte birleştirilmiş "Ürün Bilgisi"), bir kalem iki satıra yayılmış
+#    (Sıra ve Miktar dikey birleştirilmiş), "Bölüm" sütunu dikey birleştirilmiş (aşağı kopyalanır)
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Talep'
+ws['A1'] = 'KURGUSAL GIDA A.Ş. — MALZEME TALEBİ'
+ws.append([])
+ws.append(['Sıra', 'Bölüm', 'Ürün Bilgisi', None, 'Miktar', 'Birim'])
+ws.append([None, None, 'Malzeme Adı', 'Teknik Detay', None, None])
+ws.merge_cells('C3:D3'); ws.merge_cells('A3:A4'); ws.merge_cells('B3:B4'); ws.merge_cells('E3:E4'); ws.merge_cells('F3:F4')
+ws.append([1, 'Elektrik', 'Minyatür şalter kilidi', 'Pimleri dışa dönük (POS)', 6, 'Adet'])
+ws.append([None, None, None, 'MCB için', None, None])
+ws.merge_cells('A5:A6'); ws.merge_cells('E5:E6'); ws.merge_cells('F5:F6'); ws.merge_cells('C5:C6')
+ws.append([2, None, 'Elektrik fişi kilitleme kutusu', 'Kablo çapı 25 mm\'ye kadar', 2, 'Adet'])
+ws.merge_cells('B5:B7')
+ws.append([3, 'Mekanik', 'Küresel vana kilidi', 'DN100', 3, 'Adet'])
+ws.append([4, None, 'Kelebek vana kilidi', 'Kol genişliği 40 mm', 1, 'Adet'])
+ws.merge_cells('B8:B9')
+ws.append([])
+ws.append(['Notlar: Fiyatlar KDV hariç verilmelidir.'])
+wb.save(os.path.join(D, 'birlesik-hucreli.xlsx'))
+
+# 10) Rakip marka / model kodlu liste (CSV)
+open(os.path.join(D, 'rakip-kodlu.csv'), 'w', encoding='utf-8').write(
+    'Ürün;Marka / Model;Adet\n'
+    'Thermoplastic safety padlock red;Master Lock 410RED;10\n'
+    'Universal miniature circuit breaker lockout;Master Lock S2394;5\n'
+    'Ball valve lockout 1/2"-2";-;2\n')
+print('ok')

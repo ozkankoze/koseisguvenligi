@@ -1,3 +1,4 @@
+import { benzerlik, canvasOzellik, gorselOzellik } from './gorsel-benzerlik.js';
 import { html, useState, useEffect, useRef, useMemo, api, useApi, Sayfa, Yukleniyor, Hata, Modal, Alan, Bos, I, go, toast, hataGoster, zamanYaz, onayla } from './ui.js';
 import { PARA_BIRIMLERI, PARA_AD } from './hesap.js';
 import { katalogYukle, katalogAra } from './katalog.js';
@@ -135,7 +136,7 @@ function KatalogSecici({ onSec, onClose, baslangic }) {
 
 // PDF'teki talep satırı görselini asıl belgeden kırparak göster (tarayıcıda pdf.js)
 const pdfOnbellek = new Map();
-function PdfKirp({ reqId, g }) {
+function PdfKirp({ reqId, g, onHazir }) {
   const ref = useRef();
   const [hata, setHata] = useState(false);
   useEffect(() => {
@@ -162,6 +163,7 @@ function PdfKirp({ reqId, g }) {
         const pad = 2, x = (g.x0 - pad) * olcek, y = (vp.height / olcek - g.y1 - pad) * olcek, w = (g.x1 - g.x0 + pad * 2) * olcek, h = (g.y1 - g.y0 + pad * 2) * olcek;
         const k = ref.current; k.width = w; k.height = h;
         k.getContext('2d').drawImage(c, x, y, w, h, 0, 0, w, h);
+        onHazir?.(k);
       } catch { if (!iptal) setHata(true); }
     })();
     return () => { iptal = true; };
@@ -197,6 +199,21 @@ function Satir({ l, r, kilit, onKarar }) {
     onKarar(l, { decision, code: code || sec, qty: q || null });
   };
   const talepOz = ozYaz(an?.talep_ozellik);
+  // görsel benzerlik: yalnızca yardımcı bilgi (teknik karar değildir)
+  const [kirp, setKirp] = useState(null);
+  const [gb, setGb] = useState({});
+  useEffect(() => {
+    if (!kirp || !adaylar.length) return;
+    let iptal = false;
+    (async () => {
+      const t = canvasOzellik(kirp); if (!t || t.doluluk < 0.03) return;
+      const out = {};
+      for (const c of adaylar.slice(0, 12)) { const o = await gorselOzellik(c.gorsel); const b = benzerlik(t, o); if (b !== null) out[c.kod] = b; }
+      if (!iptal) setGb(out);
+    })();
+    return () => { iptal = true; };
+  }, [kirp, adaylar.length]);
+  const gbEn = Object.entries(gb).sort((x, y) => y[1] - x[1])[0];
   return html`<div class=${'ln2' + (karari ? ' karar' : '')} id=${'satir-' + l.position}>
     <div class="lnh">
       <span class="no">${l.seq || l.position}</span>
@@ -211,7 +228,7 @@ function Satir({ l, r, kilit, onKarar }) {
       <section class="tlp">
         <h4>Müşteri talebi</h4>
         <div class="row" style="gap:10px;align-items:flex-start">
-          ${l.image && r.mime === 'application/pdf' && html`<${PdfKirp} reqId=${r.id} g=${l.image} />`}
+          ${l.image && r.mime === 'application/pdf' && html`<${PdfKirp} reqId=${r.id} g=${l.image} onHazir=${setKirp} />`}
           <div style="min-width:0;flex:1">
             ${l.req_name && html`<div class="nm">${l.req_name}</div>`}
             ${l.req_tech && html`<div class="tk">${l.req_tech}</div>`}
@@ -228,7 +245,8 @@ function Satir({ l, r, kilit, onKarar }) {
             <img class="kimg" src=${a.gorsel} alt="" loading="lazy" />
             <div style="min-width:0;flex:1"><span class="code">${a.kod}</span> <span class=${'badge ' + ADAY_DURUM[a.durum][1]}>${ADAY_DURUM[a.durum][0]}</span>
               <div class="nm">${a.ad}</div>
-              <div class="small muted">${a.kategori} · <a href=${a.kaynak} target="_blank" rel="noopener">ürün sayfası</a></div>
+              <div class="small muted">${a.kategori} · <a href=${a.kaynak} target="_blank" rel="noopener">ürün sayfası</a>${gb[a.kod] != null && html` · <span title="Talepteki görsel ile katalog görselinin renk ve biçim benzerliği. Yardımcı bilgidir; teknik uyumluluk kararı vermez." data-gb>Görsel benzerlik %${gb[a.kod]}</span>`}</div>
+              ${gbEn && gbEn[0] !== a.kod && gbEn[1] - (gb[a.kod] ?? 0) >= 15 && html`<div class="small" style="color:var(--warn)">Görsel olarak en benzer aday ${gbEn[0]} (%${gbEn[1]}) — yalnızca ipucu; teknik özellikleri kontrol edin.</div>`}
               <ul class="ger">${a.gerekce.map(g => html`<li>${g}</li>`)}</ul></div></div>
           <${OzellikTablosu} a=${a} />
           ${a.talepte_yok?.length > 0 && html`<div class="small" style="color:var(--warn);margin-top:6px">Talepte belirtilmemiş: ${a.talepte_yok.join(', ')}</div>`}
@@ -241,8 +259,8 @@ function Satir({ l, r, kilit, onKarar }) {
       <div class="cands">${adaylar.map(c => html`<label class=${'cand' + (sec === c.kod ? ' on' : '')}>
         <input type="radio" name=${'c' + l.id} checked=${sec === c.kod} onChange=${() => { setSec(c.kod); setKontrol(false); }} />
         <img src=${c.gorsel} alt="" loading="lazy" />
-        <div style="min-width:0"><span class="code">${c.kod}</span> <span class=${'badge ' + ADAY_DURUM[c.durum][1]}>${ADAY_DURUM[c.durum][0]}</span> <span class="small">${c.ad}</span>
-          <div class="small muted">${c.dogrulanan}/${c.talep_ozellik_sayisi} doğrulandı${c.farkli.length ? ` · farklı: ${c.farkli.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}` : ''}${c.eksik.length ? ` · teyit: ${c.eksik.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}` : ''}</div></div></label>`)}</div></details>`}
+        <div style="min-width:0"><span class="code">${c.kod}</span> <span class=${'badge ' + ADAY_DURUM[c.durum][1]}>${ADAY_DURUM[c.durum][0]}</span>${c.ogrenilen && html` <span class="pill" title=${`Daha önce "${c.ogrenilen.ifade}" talebinde seçildi`}>öğrenilen</span>`}${an.esdeger?.includes(c.kod) && html` <span class="pill" title="Talepteki özellikleri ilk öneriyle aynı ölçüde karşılıyor">eşdeğer</span>`} <span class="small">${c.ad}</span>
+          <div class="small muted">${gb[c.kod] != null ? `görsel %${gb[c.kod]} · ` : ''}${c.dogrulanan}/${c.talep_ozellik_sayisi} doğrulandı${c.farkli.length ? ` · farklı: ${c.farkli.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}` : ''}${c.eksik.length ? ` · teyit: ${c.eksik.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}` : ''}</div></div></label>`)}</div></details>`}
     ${!karari && an?.elenen_sayisi > 0 && html`<details class="dig"><summary>Teknik olarak elenen adaylar (${an.elenen_sayisi})</summary>
       <ul class="elen">${an.elenen.map(e => html`<li><span class="code">${e.kod}</span> ${e.ad} — <span class="muted">${e.neden}</span></li>`)}</ul>
       ${an.elenen_sayisi > an.elenen.length && html`<div class="small muted">İlk ${an.elenen.length} tanesi gösteriliyor.</div>`}</details>`}
