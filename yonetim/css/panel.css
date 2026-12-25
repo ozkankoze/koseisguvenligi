@@ -213,6 +213,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 .cand input{accent-color:var(--red)}
 .decided{display:flex;align-items:center;gap:8px;background:var(--ok-50);color:var(--ok);border-radius:8px;padding:8px 10px;font-weight:600;font-size:13px}
 .decided.x{background:#f1f2f4;color:var(--mut)}
+.decided svg{width:16px;height:16px;flex:none}
 
 /* yükleme alanı */
 .drop{border:2px dashed #d2d4da;border-radius:14px;padding:26px;text-align:center;background:#fafbfc;cursor:pointer;transition:.15s}

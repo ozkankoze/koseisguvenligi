@@ -186,6 +186,11 @@ async def main():
         k6 = await pg.locator('.ln2').nth(5).inner_text()
         kayit('6 mm kelepçe talebinde 3 mm BD-K45 elenir, gerekçesi gösterilir', 'BD-K46' in k6 and 'elenen' in k6.lower())
         await pg.screenshot(path=f'{OUT}/07b-pdf-talep.png', full_page=True)
+        # onaylanan satır kartında ikon taşması olmamalı (kart boyunda dev onay işareti hatası)
+        await pg.locator('.ln2').nth(0).locator('button:has-text("onayla")').first.click(); await pg.wait_for_selector('.ln2 .decided')
+        buyuk = await pg.evaluate("[...document.querySelectorAll('.ln2 svg')].filter(s => s.getBoundingClientRect().width > 40).length")
+        kayit('Onaylanan satırda ikon boyutu normal (taşma yok)', buyuk == 0, f'{buyuk} büyük ikon')
+        await pg.locator('.ln2').nth(0).locator('button:has-text("Geri al")').click(); await pg.wait_for_timeout(400)
 
         # taranmış PDF: yerel OCR, kontrol onayı olmadan analize gönderilmez
         await pg.goto(BASE + '/yonetim/#/talepler'); await pg.wait_for_selector('text=Yeni talep listesi')
