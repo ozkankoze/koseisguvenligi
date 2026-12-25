@@ -1,4 +1,4 @@
-// V1.3 kabul testleri: 371 sipariş kodunun tamamı, doğal müşteri ifadeleri (TR / EN / yazım hatalı), karıştırılabilir ürünler,
+// V1.3 kabul testleri: 373 sipariş kodunun tamamı, doğal müşteri ifadeleri (TR / EN / yazım hatalı), karıştırılabilir ürünler,
 // üretici kataloğu karşılaştırması, rakip model kodları, öğrenilen eşleştirmeler ve (varsa) gerçek Hisar belgesi.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,13 +12,13 @@ const T = otomatikTaban(); const taban = T.urunler;
 const oner = (ad, teknik = '', model = '', ek = {}) => urunOner({ ad, teknik, model }, taban, { limit: 400, ...ek });
 const ilk = r => r.adaylar[0]?.kod;
 
-test('katalog geneli: 371 kodun tamamı; kod, ad, TR / EN / yazım hatalı ifadeler ve teknik ikizler', () => {
+test('katalog geneli: 373 kodun tamamı; kod, ad, TR / EN / yazım hatalı ifadeler ve teknik ikizler', () => {
   const s = kabulOlc(taban);
-  assert.equal(s.toplam, 371);
-  assert.equal(s.kod, 371, 'tam kodla her ürün ilk sırada');
-  assert.equal(s.kodKucuk, 371, 'küçük harf / boşluklu kod ("bd d01") ilk sırada');
+  assert.equal(s.toplam, 373);
+  assert.equal(s.kod, 373, 'tam kodla her ürün ilk sırada');
+  assert.equal(s.kodKucuk, 373, 'küçük harf / boşluklu kod ("bd d01") ilk sırada');
   assert.ok(s.ad.ilk >= 368, `benzersiz katalog adıyla ilk sırada: ${s.ad.ilk}`);
-  assert.equal(s.ad.ilk5, 371);
+  assert.equal(s.ad.ilk5, 373);
   assert.ok(s.kume.icinde / s.kume.n >= 0.97, `özellik ifadesiyle ürün elenmeden en iyi aday kümesinde: ${s.kume.icinde}/${s.kume.n}`);
   assert.ok(s.tr.ilk5 / s.tr.n >= 0.9 && s.en.ilk5 / s.en.n >= 0.9, 'TR ve EN ifadelerde ilk 5 oranı %90+');
   assert.ok(s.yazim.ilk5 / s.yazim.n >= 0.9, 'yazım hatalı ifadelerde ilk 5 oranı %90+');

@@ -16,9 +16,10 @@ const listede = (r, kod) => r.adaylar.some(a => a.kod === kod);
 const elendi = (r, kod) => !listede(r, kod);
 
 // ---------------- 1) Bilgi tabanı kapsamı ----------------
-test('bilgi tabanı: 347 ürün ve 48 varyant kodu analiz edildi; her ürünün ailesi ve kaynağı var', () => {
+// BD-F41/44 sayfasındaki varyant listesi düzeltildi (BD-F41, BD-44 → BD-F41…BD-F44): 48 → 50 varyant, 371 → 373 kod.
+test('bilgi tabanı: 347 ürün ve 50 varyant kodu analiz edildi; her ürünün ailesi ve kaynağı var', () => {
   assert.equal(taban.length, 347);
-  assert.equal(taban.reduce((n, u) => n + u.varyantlar.length, 0), 48);
+  assert.equal(taban.reduce((n, u) => n + u.varyantlar.length, 0), 50);
   for (const u of taban) {
     assert.ok(PROFIL[u.aile], `${u.kod}: aile tanımsız (${u.aile})`);
     assert.ok(u.kaynak.startsWith('/urun/'), `${u.kod}: kaynak sayfa yok`);
@@ -87,9 +88,9 @@ test('bilgi tabanı: eksik ve çelişkili bilgiler raporlanıyor (tahmin yapılm
 });
 
 // ---------------- 2) Bütün katalog: kod ve ad ile bulma ----------------
-test('tüm 371 sipariş kodu (ürün + varyant) kendi koduyla birebir bulunur', () => {
+test('tüm 373 sipariş kodu (ürün + varyant) kendi koduyla birebir bulunur', () => {
   const hatali = AL.filter(a => { const r = urunOner({ model: a.kod }, taban); return !(r.adaylar[0]?.kod === a.kod && r.adaylar[0].kod_esles); }).map(a => a.kod);
-  assert.equal(AL.length, 371);
+  assert.equal(AL.length, 373);
   assert.deepEqual(hatali, []);
 });
 

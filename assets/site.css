@@ -1,3 +1,5 @@
+@font-face{font-family:Inter;font-style:normal;font-weight:400 700;font-display:swap;src:url(/assets/fonts/inter-latin.woff2) format('woff2');unicode-range:U+0020-007E,U+00A0-00FF,U+0131,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2039-203A,U+20AC,U+2122,U+2190-2193,U+2212}
+@font-face{font-family:Inter;font-style:normal;font-weight:400 700;font-display:swap;src:url(/assets/fonts/inter-tr.woff2) format('woff2');unicode-range:U+011E-011F,U+0130,U+015E-015F,U+20BA}
 /* Köse İş Güvenliği · açık tema. Kırmızı yalnızca düğme, seçili öğe ve küçük vurgularda. */
 :root{color-scheme:light;--bg:#fff;--alt:#f5f5f6;--ink:#16171a;--mut:#585b63;--line:#e2e3e7;--card:#fff;--red:#c8101c;--redh:#a30b16;--redt:#b10d18;--redbg:#fdf2f2;--ok:#157a3d}
 *{box-sizing:border-box;min-width:0}
