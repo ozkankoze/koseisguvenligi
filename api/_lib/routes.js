@@ -26,7 +26,7 @@ async function yedekHazirla(id, dosyalar) {
 export const VARSAYILAN_AYARLAR = {
   firma: {
     unvan: 'Köse İş Güvenliği',
-    adres: 'Altınşehir Mah. Ermiş Sk. No:12, Başakşehir / İstanbul',
+    adres: 'Altınşehir Mahallesi, Ermiş Sokak No:12, 34775 Ümraniye / İstanbul',
     telefon: '0542 237 12 83',
     whatsapp: '905422371283',
     eposta: 'info@koseisguvenligi.com',
