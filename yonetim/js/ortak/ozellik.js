@@ -33,6 +33,7 @@ export const OZELLIKLER = {
   kanca: { ad: 'Kanca sayısı', tur: 'sayi', birim: 'adet' },
   parca: { ad: 'Set parça sayısı', tur: 'sayi', birim: 'parça' },
   gerilim: { ad: 'Gerilim', tur: 'sayi', birim: 'V' },
+  sicaklik: { ad: 'Çalışma sıcaklığı', tur: 'sayi', birim: '°C' },
 };
 
 const sayi = s => parseFloat(String(s).replace(',', '.'));
@@ -74,7 +75,7 @@ function olcuTuru(once, sonra, aile, deger, birim) {
   // başka ürünle kullanılan asma kilidin kolu (uyumluluk) — şalter, vana, fiş, kablo vb. için
   if (aile !== 'asma' && aile !== 'hasp' && /asma kilit|kilitler(le|iyle)|kilit(ler)? ile|padlock|kelepce|kilit kollu|kilit kolu|kilit uyumu|ve alti/.test(c)) return 'kilit_uyumu';
   if (/kelepce (cap|kalinlig)|kilit kolu (cap|kalinlig)|shackle dia|kelepce capli|kilit kollu/.test(c)) return 'kelepce_cap';
-  if (/kelepce (yuksekli|boy)|kilit kolu (yuksekli|boy)|shackle (height|clearance)|ic yukseklik/.test(c)) return 'kelepce_yukseklik';
+  if (/kelepce (yuksekli|boy)|kilit kolu (yuksekli|boy)|shackle (height|clearance|length)|ic yukseklik|kelepce ic bosluk|ic boslug|vertical clearance/.test(c)) return 'kelepce_yukseklik';
   if (/kelepce|shackle|kilit kolu/.test(c)) {
     if (aile === 'asma') return deger >= 15 ? 'kelepce_yukseklik' : 'kelepce_cap';
     return deger <= 12 ? 'kelepce_cap' : 'kelepce_yukseklik';
@@ -134,9 +135,11 @@ export function ozellikCikar(metin, { kaynak = 'metin', aile = null, alan = null
     if (/cene malzeme/.test(al)) cm = /celik|steel/.test(n) ? 'celik' : /plastik|naylon|nylon/.test(n) ? 'naylon' : null;
     else {
       // "çelik çene", "naylon kelepçeli", "kilit kolu: Ø3,2 mm paslanmaz çelik kablo"
-      const once = n.match(/(paslanmaz celik|celik|steel|paslanmaz|stainless|naylon|nylon|plastik|plastic|aluminyum)\s*(cene|kelepce(li)?|kilit kolu|shackle)/);
-      const sonra = n.match(/(cene|kelepce|kilit kolu|shackle)\b[^.;]{0,32}/);
-      const w = once ? once[1] : sonra ? sonra[0] : '';
+      const once = n.match(/(paslanmaz celik|celik|steel|paslanmaz|stainless|naylon|nylon|plastik|plastic|aluminyum)\s*(cene|kelepce(li)?|kilit kolu|shackle|kanca)/);
+      // "kelepçe iç boşluğu: 25 mm, ... kanca tipi: çelik" — malzeme geçen ilk kilit kolu ifadesi
+      const MALZ = /kablo|cable|naylon|nylon|plastik|plastic|paslanmaz|stainless|celik|steel|aluminyum/;
+      const sonra = [...n.matchAll(/(cene|kelepce|kilit kolu|shackle|kanca( tipi)?)\b[^.;,]{0,32}/g)].map(m => m[0]).find(x => MALZ.test(x));
+      const w = once ? once[1] : sonra || '';
       cm = /kablo|cable/.test(w) ? 'kablo' : /naylon|nylon|plastik|plastic/.test(w) ? 'naylon' : /paslanmaz|stainless/.test(w) ? 'paslanmaz' : /celik|steel/.test(w) ? 'celik' : /aluminyum/.test(w) ? 'aluminyum' : null;
     }
     if (cm) ekle(out, 'cene_malzeme', [cm], kaynak, ham);
@@ -231,6 +234,11 @@ export function ozellikCikar(metin, { kaynak = 'metin', aile = null, alan = null
     if (tur === 'vana_dn') { if (!out.vana_dn && v >= 6) ekle(out, 'vana_dn', aralik(ust ? null : v, v, true), kaynak, ham); continue; }
     ekle(out, tur, aralik(ust || tur === 'kilit_uyumu' || tur === 'kol_genislik' || tur === 'delik_araligi' ? null : v, v), kaynak, ham);
   }
+  // çalışma sıcaklığı: "-57 +177 derece", "-30°C~+120°C", "-57℃ to +177℃"
+  {
+    const sm = n.match(/(-\s?\d{1,3})\s*(?:°\s*c|℃|derece|c\b)?\s*(?:~|to|ile|\/|–|-|\.\.\.)?\s*\+\s?(\d{2,3})\s*(?:°\s*c|℃|derece|c\b)?/);
+    if (sm && (/sicaklik|temperat|derece|°|℃/.test(n))) ekle(out, 'sicaklik', aralik(+sm[1].replace(/\s/g, ''), +sm[2]), kaynak, ham);
+  }
   // kapasite: "4 kilit kapasiteli", "en fazla 6 asma kilit", "6 delikli", "12+1", "2–4 asma kilit"
   const kap = [];
   for (const m of n.matchAll(/(\d+)\s*(?:-|~)\s*(\d+)\s*(?:adet\s*)?(?:emniyet\s*)?(?:asma\s*)?kilit/g)) kap.push([+m[1], +m[2], m[0]]);
@@ -276,6 +284,7 @@ export function degerYaz(key, v) {
   if (t.tur === 'bool') return d ? 'Evet' : 'Hayır';
   if (t.tur === 'boyut') return d.join(' × ') + ' mm';
   const f = x => String(Math.round(x * 100) / 100).replace('.', ',');
+  if (key === 'sicaklik') return `${d.min ?? '?'} / +${d.max} °C`;
   if (d.min === null || d.min === undefined) return `≤ ${f(d.max)} ${t.birim}`;
   if (d.min === d.max) return `${t.birim === 'DN' ? 'DN' : ''}${f(d.min)}${t.birim === 'DN' ? '' : ' ' + t.birim}${d.yaklasik ? ' (yaklaşık)' : ''}`;
   return t.birim === 'DN' ? `DN${f(d.min)}–DN${f(d.max)}${d.yaklasik ? ' (yaklaşık)' : ''}` : `${f(d.min)}–${f(d.max)} ${t.birim}`;

@@ -358,6 +358,65 @@ test('öğrenme: önerilen yerine seçilen ürün kaydedilir, sonraki benzer tal
   void g;
 });
 
+test('ihracat / tedarik alanları: nakliye, bayi indirimi, talep referansı, ağırlık, ebat, MOQ, teknik PDF; revizyonda korunur', async () => {
+  const base = { customer_id: hisarMusteri.id, currency: 'USD', quote_date: '2026-12-25', valid_until: '2026-12-31', vat_rate: '20', vat_mode: 'haric' };
+  // geçersiz değerler
+  assert.equal((await yon.req('quote.save', { body: { ...base, dealer_discount_pct: '150', items: [{ product_code: 'BD-D01', qty: 1, unit_price: '2' }] } })).status, 400);
+  assert.equal((await yon.req('quote.save', { body: { ...base, shipping_cost: '-1', items: [{ product_code: 'BD-D01', qty: 1, unit_price: '2' }] } })).status, 400);
+  assert.equal((await yon.req('quote.save', { body: { ...base, items: [{ product_code: 'BD-D01', qty: 1, unit_price: '2', moq: '0' }] } })).status, 400);
+  assert.equal((await yon.req('quote.save', { body: { ...base, items: [{ product_code: 'BD-D01', qty: 1, unit_price: '2', doc_id: 999999 }] } })).status, 400);
+  // teknik belge: yalnızca PDF
+  assert.equal((await yon.req('doc.upload', { body: { filename: 'x.exe', data: Buffer.from('MZ....').toString('base64') } })).status, 415);
+  const doc = ok(await yon.req('doc.upload', { body: { filename: 'BD-G01 veri sayfası.pdf', data: fs.readFileSync(new URL('talep.pdf', F)).toString('base64') } }));
+  const t = ok(await yon.req('quote.save', { body: { ...base, discount_pct: '10', dealer_discount_pct: '5', shipping_cost: '12,30', customer_ref: 'TR-REF-0001',
+    items: [{ product_code: 'BD-G01-RED', qty: '10', unit_price: '5,50', weight_kg: '0,105', dimensions: '38 × 76 × 19 mm', moq: '10', doc_id: doc.id }] } }));
+  // 55,00 − %10 = 49,50 − %5 bayi (2,48) = 47,02 + 12,30 nakliye = 59,32; KDV %20 = 11,86
+  assert.equal(t.totals.genelIskonto, 550); assert.equal(t.totals.bayiIskonto, 248); assert.equal(t.totals.nakliye, 1230);
+  assert.equal(t.totals.matrah, 5932); assert.equal(t.totals.kdv, 1186); assert.equal(t.totals.toplam, 7118);
+  assert.equal(t.customer_ref, 'TR-REF-0001'); assert.equal(Number(t.shipping_cost), 12.3); assert.equal(Number(t.dealer_discount_pct), 5);
+  const it = t.items[0];
+  assert.equal(Number(it.weight_kg), 0.105); assert.equal(it.dimensions, '38 × 76 × 19 mm'); assert.equal(Number(it.moq), 10); assert.equal(it.doc_name, 'BD-G01 veri sayfası.pdf');
+  const f = await yon.req('doc.file', { params: { id: doc.id } }); assert.equal(f.status, 200); assert.equal(f.data.slice(0, 5).toString(), '%PDF-');
+  // gönder → revize: alanlar yeni revizyonda korunur
+  ok(await yon.req('quote.status', { body: { id: t.id, status: 'iletildi' } }));
+  const rv = ok(await yon.req('quote.revise', { body: { id: t.id } }));
+  assert.equal(rv.customer_ref, 'TR-REF-0001'); assert.equal(rv.totals.toplam, 7118); assert.equal(rv.items[0].doc_id, doc.id); assert.equal(Number(rv.items[0].moq), 10);
+  // eski teklifler: yeni alanlar boş, hesap değişmez
+  const eski = ok(await yon.req('quote', { params: { id: hisarTeklif.id } }));
+  assert.equal(eski.totals.toplam, 9900); assert.equal(eski.customer_ref, null); assert.equal(Number(eski.dealer_discount_pct), 0);
+});
+
+test('tedarikçi formu: talep bilgileri kaydedilir; katalog dışı orijinal ürün yalnızca yönetici kararıyla teklife alınır', async () => {
+  const up = ok(await yukle('cerceveli-tedarikci.pdf', { customer_id: hisarMusteri.id }));
+  const r = ok(await yon.req('request', { params: { id: up.id } }));
+  assert.equal(r.lines.length, 1); assert.equal(r.doc_info.talep_no, 'KP1234'); assert.equal(r.doc_info.firma, 'KURGUPARTS');
+  assert.ok(r.title.includes('KP1234'));
+  assert.ok(r.sections.some(b => b.baslik === 'Ticari koşullar (ürün değil)'));
+  // BD-G12 → katalogdaki BD-G12-YLW; orijinal istendiği için muadil kararı yalnızca yönetici
+  const l = r.lines[0];
+  assert.equal(l.suggestion, 'BD-G12-YLW');
+  // bu satırda katalog dışı ürün yok
+  assert.equal((await yon.req('request.line', { body: { line_id: l.id, decision: 'katalog_disi', qty: '6' } })).status, 400);
+  assert.equal((await sat.req('request.line', { body: { line_id: l.id, decision: 'muadil_onaylandi', code: 'BD-G13-BLUE', qty: '6' } })).status, 403, 'orijinal istendiğinde muadil kararı satışta değil');
+  ok(await yon.req('request.line', { body: { line_id: l.id, decision: 'manuel', code: 'BD-G12-YLW', qty: '6' } }));
+  const q = ok(await yon.req('request.toQuote', { body: { id: up.id, currency: 'TRY' } }));
+  const tq = ok(await yon.req('quote', { params: { id: q.quote_id } }));
+  assert.equal(tq.customer_ref, 'KP1234', 'müşteri talep referansı teklife taşınır');
+  assert.equal(tq.items[0].stock_status, 'teyit', 'stok garantisi verilmez');
+});
+
+test('katalog dışı orijinal ürün (sitede sayfası olmayan BD-G52): satış ekler, yönetici onaylar; fiyat / stok teyitsiz kalır', async () => {
+  const up = ok(await yon.req('request.upload', { body: { text: 'BDG52 BOSHI güvenlik kilidi kelepçe iç boşluğu 25 mm, kanca tipi çelik  3 adet', customer_id: hisarMusteri.id } }));
+  const l = ok(await yon.req('request', { params: { id: up.id } })).lines[0];
+  assert.equal(l.match_kind, 'katalog_disi'); assert.equal(l.suggestion, null); assert.equal(l.analysis.katalog_disi.kod, 'BD-G52');
+  assert.equal((await sat.req('request.line', { body: { line_id: l.id, decision: 'katalog_disi' } })).status, 403, 'katalog dışı ürün kararı yöneticide');
+  ok(await yon.req('request.line', { body: { line_id: l.id, decision: 'katalog_disi' } }));
+  const q = ok(await yon.req('request.toQuote', { body: { id: up.id, currency: 'EUR' } }));
+  const it = ok(await yon.req('quote', { params: { id: q.quote_id } })).items[0];
+  assert.equal(it.product_code, 'BD-G52'); assert.equal(it.match_type, 'katalog_disi'); assert.equal(it.catalog_code, null);
+  assert.equal(Number(it.unit_price), 0); assert.equal(it.stock_status, 'teyit'); assert.match(it.note, /tedarikçiden teyit/);
+});
+
 test('kötü dosyalar reddedilir', async () => {
   const b64 = s => Buffer.from(s).toString('base64');
   assert.equal((await yon.req('request.upload', { body: { filename: 'x.exe', data: b64('MZ....') } })).status, 415);

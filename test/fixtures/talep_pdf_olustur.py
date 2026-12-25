@@ -215,3 +215,33 @@ open(os.path.join(D, 'rakip-kodlu.csv'), 'w', encoding='utf-8').write(
     'Universal miniature circuit breaker lockout;Master Lock S2394;5\n'
     'Ball valve lockout 1/2"-2";-;2\n')
 print('ok')
+
+# 11) Çerçeveli tablo, satır çizgisi yok; tabloda "YANIT SÜRESİ" ticari satırı; sol üstte madde işaretli istek kutusu,
+#     sağda adres kutusu; ürün tanımında "Ürün kodu:", talep numarası, renk çelişkisi ve ambalaj ifadesi. KURGUSAL içerik.
+c = canvas.Canvas(os.path.join(D, 'cerceveli-tedarikci.pdf'), pagesize=A4)
+W, Hh = A4
+c.setFont('DVB', 22); c.drawString(40, Hh - 50, 'KURGUPARTS')
+c.setFont('DV', 8)
+for i, t in enumerate(['Tekliflerinizde aşağıdaki bilgileri bulundurmanız önemlidir:', '– gönderi masrafları,', '– Minimum sipariş miktarı,', '– Teslimat süresi,', '– Temsilci indirimi,',
+                       '– Bire bir talep ettiğimiz referansları sunmuyorsanız, sunduğunuz', 'referansların istenilen malzeme ile birebir aynı olduğunu temin ediniz.']):
+    c.drawString(40, Hh - 80 - i * 11, t)
+c.setFont('DVB', 8); c.drawString(300, Hh - 80, 'KURGUPARTS'); c.setFont('DV', 8); c.drawString(300, Hh - 91, 'Kurgu Endüstriyel'); c.drawString(300, Hh - 102, '34000 İSTANBUL')
+c.rect(40, Hh - 190, 140, 28); c.setFont('DVB', 8); c.drawString(70, Hh - 172, 'FİYAT TALEBİ'); c.setFont('DV', 8); c.drawString(78, Hh - 184, 'KP1234')
+c.rect(190, Hh - 190, 80, 28); c.drawString(210, Hh - 172, 'TARİH'); c.drawString(205, Hh - 184, '20.12.2026')
+c.drawString(290, Hh - 172, 'TEMSİLCİ : '); c.drawString(380, Hh - 172, 'Ayşe YILMAZ'); c.drawString(290, Hh - 184, 'E-POSTA : '); c.drawString(380, Hh - 184, 'ayse.yilmaz@kurguparts.example')
+# tablo: dış çerçeve + başlık çizgisi + dikey sütun çizgileri; satırlar arasında çizgi yok
+x = [30, 90, 330, 370, 410, 460, 500, 565]; top = Hh - 210; hb = top - 16; bot = top - 260
+c.rect(x[0], bot, x[-1] - x[0], top - bot); c.line(x[0], hb, x[-1], hb)
+for xx in x[1:-1]: c.line(xx, bot, xx, top)
+c.setFont('DVB', 7.5)
+for xx, t in zip(x, ['REFERANS', 'TANIM', 'MİKTAR', 'BİRİM', 'BİRİM FİYAT', 'TUTAR', 'TEMİN SÜRESİ']): c.drawString(xx + 3, top - 11, t)
+c.setFont('DV', 8)
+c.drawString(33, hb - 14, 'BDG12')
+for i, t in enumerate(['Ürün kodu:BDG12', 'SARI GÜVENLİK KİLİDİ / KELEPÇE İÇ', 'BOŞLUĞU:38MM, RENK:MAVİ, KANCA TİPİ:NAYLON,', 'GÖVDE: İLETKEN OLMAYAN PA / BOSHI SAFETY', '1 AD = 1 SET = 3 PARÇA (KİLİT+2 ANAHTAR)', 'Fiyat talebimiz:KP1234']):
+    c.drawString(94, hb - 14 - i * 10, t)
+c.drawString(334, hb - 14, '6'); c.drawString(374, hb - 14, 'ADET')
+c.drawString(33, hb - 120, 'YANIT SÜRESİ'); c.drawString(94, hb - 120, 'YANIT SÜRESİ: 24 saat içinde lütfen'); c.drawString(334, hb - 120, '1')
+c.setFont('DV', 7.5); c.drawString(60, bot - 30, 'Son kullanıcı olmadığımız için en uygun temsilci fiyatlarınızı rica ederiz. Saygılar')
+c.drawString(40, 40, 'Kurgu Endüstriyel Yedek Parça Tedarik Sanayi ve Ticaret Limited Şirketi - Tel.: 0212 000 00 00')
+c.save()
+print('ok11')

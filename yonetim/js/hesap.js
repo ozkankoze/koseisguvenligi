@@ -41,7 +41,9 @@ const S4 = 10000n, S2 = 100n;
 
 /**
  * @param {{qty, unit_price, discount_pct}[]} kalemler
- * @param {{vat_rate, vat_mode:'haric'|'dahil', discount_pct}} teklif
+ * @param {{vat_rate, vat_mode:'haric'|'dahil', discount_pct, dealer_discount_pct?, shipping_cost?}} teklif
+ * Sıra: satır iskontoları → genel iskonto → bayi / tedarikçi indirimi → nakliye ücreti eklenir → KDV.
+ * Nakliye ücreti fiyatlarla aynı KDV durumunda (hariç / dahil) girilir.
  * Dönen tüm tutarlar kuruş (sent) cinsinden Number'dır.
  */
 export function hesapla(kalemler, teklif = {}) {
@@ -60,7 +62,10 @@ export function hesapla(kalemler, teklif = {}) {
     brut += tutar; adet100 += q;
   }
   const genelIskonto = bol(brut * genelBp, 10000n);
-  const net = brut - genelIskonto;
+  const bayiBp = olcekli(teklif.dealer_discount_pct ?? 0, 2) ?? 0n;
+  const bayiIskonto = bol((brut - genelIskonto) * bayiBp, 10000n);
+  const nakliye = olcekli(teklif.shipping_cost ?? 0, 2) ?? 0n;   // kuruş
+  const net = brut - genelIskonto - bayiIskonto + nakliye;
   let matrah, kdv, toplam;
   if (teklif.vat_mode === 'dahil') {
     toplam = net;
@@ -79,6 +84,8 @@ export function hesapla(kalemler, teklif = {}) {
     satirToplam: Number(brut),       // satır iskontoları düşülmüş toplam
     satirIskonto,
     genelIskonto: Number(genelIskonto),
+    bayiIskonto: Number(bayiIskonto),
+    nakliye: Number(nakliye),
     matrah: Number(matrah),          // KDV hariç ara toplam
     kdv: Number(kdv),
     toplam: Number(toplam),          // genel toplam (KDV dahil)

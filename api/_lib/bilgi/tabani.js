@@ -9,7 +9,7 @@ import { aileTespit } from './motor.js';
 
 // Aileye göre beklenen (kritik) özellikler — eşleştirmede uyuşmazlık adayı eler; eksiklik "teyit gerekir" yapar
 export const PROFIL = {
-  asma: { kritik: ['cene_malzeme', 'kelepce_yukseklik', 'kelepce_cap'], varyant: ['renk'], diger: ['anahtar', 'malzeme'], beklenen: [['cene_malzeme'], ['kelepce_yukseklik'], ['kelepce_cap'], ['renk']] },
+  asma: { kritik: ['cene_malzeme', 'kelepce_yukseklik', 'kelepce_cap'], varyant: ['renk'], diger: ['anahtar', 'malzeme', 'sicaklik', 'iletken_degil'], beklenen: [['cene_malzeme'], ['kelepce_yukseklik'], ['kelepce_cap'], ['renk']] },
   salter: { kritik: ['salter_sinif', 'pin', 'kol_genislik', 'delik_araligi'], varyant: ['renk'], diger: ['montaj', 'kilit_uyumu', 'kilit_deligi', 'malzeme', 'gerilim'], beklenen: [['salter_sinif'], ['kol_genislik', 'delik_araligi', 'kilit_uyumu', 'kilit_deligi', 'boyut', 'kapasite', 'pin']] },
   vana: { kritik: ['vana_tipi', 'vana_dn'], varyant: ['renk'], diger: ['kol_genislik', 'kilit_uyumu', 'malzeme', 'kapasite', 'kablo_uzunluk'], beklenen: [['vana_tipi'], ['vana_dn', 'kol_genislik', 'boyut']] },
   hasp: { kritik: ['iletken_degil', 'cene_acikligi', 'kelepce_cap', 'kapasite'], varyant: ['renk'], diger: ['malzeme', 'kilit_deligi'], beklenen: [['malzeme', 'iletken_degil'], ['kapasite'], ['cene_acikligi', 'kelepce_cap', 'kilit_deligi', 'boyut']] },

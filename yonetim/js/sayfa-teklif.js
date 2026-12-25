@@ -199,11 +199,12 @@ function Kalem({ it, i, para, tutar, ro, onChange, onRemove, onEdit }) {
     ${img ? html`<img class="th" src=${img} alt="" loading="lazy" />` : html`<div class="th no">Görsel yok</div>`}
     <div class="nm">
       <div class="sub"><span class="code">${it.product_code}</span>
-        ${it.match_type === 'muadil' && html`<span class="badge b-muadil">Muadil</span>`}${it.match_type === 'manuel' && html`<span class="badge b-manuel">Elle girildi</span>`}
+        ${it.match_type === 'muadil' && html`<span class="badge b-muadil">Muadil</span>`}${it.match_type === 'manuel' && html`<span class="badge b-manuel">Elle girildi</span>`}${it.match_type === 'katalog_disi' && html`<span class="badge b-muadil" title="Sitemizde olmayan, üreticiden temin edilecek orijinal ürün">Katalog dışı orijinal</span>`}
         ${it.edited && html`<span class="badge b-ozel" title="Ad, teknik bilgi veya görsel bu teklif için değiştirildi">Teklife özel</span>`}
         ${it.catalog_code && it.catalog_code !== it.product_code && html`<span class="small muted">(${it.catalog_code} sayfası)</span>`}</div>
       <b>${it.product_name}</b>
       ${specs && html`<div class="specs">${specs}</div>`}
+      ${ro && ekBilgi(it) && html`<div class="specs">${ekBilgi(it)}${it.doc_id && html` · <a href=${'/api/admin/?r=doc.file&id=' + it.doc_id} target="_blank" rel="noopener">${it.doc_name || 'Teknik belge'}</a>`}</div>`}
       ${ro && html`<div class="specs">Stok: ${STOK_AD[it.stock_status] || '—'}${teyitli && it.stock_checked_by ? ` (${it.stock_checked_by}, ${zamanYaz(it.stock_checked_at)})` : ''} · Sevkiyat: ${it.lead_time || '—'}</div>`}${ro && it.note && html`<div class="specs" style="color:var(--warn)">${it.note}</div>`}
       ${!ro && html`<button type="button" class="lnkbtn" onClick=${() => onEdit(i)}>${I.kalem} Ad / açıklama / görsel düzenle</button>`}
     </div>
@@ -225,8 +226,25 @@ function Kalem({ it, i, para, tutar, ro, onChange, onRemove, onEdit }) {
       </div>
       <input class="in" placeholder=${it.stock_status === 'siparis' ? 'Tedarik süresi (ör. 2 hafta)' : 'Teslim / sevkiyat süresi'} aria-label="Teslim süresi" value=${it.lead_time || ''} onInput=${e => set('lead_time', e.target.value)} />
       <input class="in" placeholder="Kalem notu (PDF'te görünür)" aria-label="Kalem notu" value=${it.note || ''} onInput=${e => set('note', e.target.value)} />
+      <details class="ekb" open=${!!(it.weight_kg || it.dimensions || it.moq || it.doc_id)}><summary>Ağırlık, ebat, minimum sipariş, teknik PDF (isteğe bağlı)</summary>
+        <div class="ekg">
+          <input class="in num" inputmode="decimal" placeholder="Ağırlık (kg)" aria-label="Ağırlık (kg)" aria-invalid=${inv('weight_kg')} value=${it.weight_kg || ''} onInput=${e => set('weight_kg', e.target.value)} />
+          <input class="in" placeholder="Ebat (ör. 85 × 50 × 59 mm)" aria-label="Ebat" value=${it.dimensions || ''} onInput=${e => set('dimensions', e.target.value)} />
+          <input class="in num" inputmode="decimal" placeholder="Minimum sipariş" aria-label="Minimum sipariş miktarı" aria-invalid=${inv('moq')} value=${it.moq || ''} onInput=${e => set('moq', e.target.value)} />
+          ${it.doc_id ? html`<span class="small"><a href=${'/api/admin/?r=doc.file&id=' + it.doc_id} target="_blank" rel="noopener">${it.doc_name || 'Teknik belge'}</a> <button type="button" class="lnkbtn" onClick=${() => onChange(i, { ...it, doc_id: null, doc_name: null })}>kaldır</button></span>`
+            : html`<label class="btn s g" style="cursor:pointer">Teknik PDF ekle<input type="file" accept="application/pdf,.pdf" hidden onChange=${async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = await belgeYukle(f); onChange(i, { ...it, doc_id: d.id, doc_name: d.name }); toast('Teknik belge eklendi', 'ok'); } catch (er) { hataGoster(er); } }} /></label>`}
+        </div>
+      </details>
     </div>`}
   </div>`;
+}
+
+const sayiOku = v => Number(String(v ?? '').replace(',', '.'));
+const ekBilgi = it => [sayiOku(it.weight_kg) > 0 && `Ağırlık: ${String(sayiOku(it.weight_kg)).replace('.', ',')} kg`, it.dimensions && `Ebat: ${it.dimensions}`, sayiOku(it.moq) > 0 && `Min. sipariş: ${String(sayiOku(it.moq)).replace('.', ',')}`].filter(Boolean).join(' · ');
+async function belgeYukle(file) {
+  if (file.size > 3.2 * 1024 * 1024) throw new Error('Teknik belge en fazla 3,2 MB olabilir.');
+  const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(file); });
+  return api('doc.upload', { body: { filename: file.name, data } });
 }
 
 // ---------------- PDF önizleme ----------------
@@ -320,7 +338,8 @@ function DurumModal({ teklif, onClose, onDone }) {
 // ---------------- Teklif sayfası ----------------
 let keySeq = 1;
 const virgul = v => String(v).replace('.', ',');
-const kalemFormu = it => ({ ...it, _key: keySeq++, qty: virgul(String(it.qty ?? 1).replace(/\.00$/, '')), unit_price: it.unit_price != null && it.unit_price !== '' ? virgul(String(it.unit_price).replace(/(\.\d\d)00$/, '$1')) : '', discount_pct: Number(it.discount_pct) ? virgul(String(Number(it.discount_pct))) : '' });
+const sayiForm = v => (v === null || v === undefined || v === '' || !Number(v) ? '' : virgul(String(Number(v))));
+const kalemFormu = it => ({ ...it, weight_kg: sayiForm(it.weight_kg), moq: sayiForm(it.moq), _key: keySeq++, qty: virgul(String(it.qty ?? 1).replace(/\.00$/, '')), unit_price: it.unit_price != null && it.unit_price !== '' ? virgul(String(it.unit_price).replace(/(\.\d\d)00$/, '$1')) : '', discount_pct: Number(it.discount_pct) ? virgul(String(Number(it.discount_pct))) : '' });
 
 function bosTeklif(ayar, customer) {
   const t = ayar.teklif; const d = bugunISO();
@@ -353,7 +372,7 @@ export function TeklifSayfasi({ id }) {
         setT(null); setForm(bosTeklif(a, c));
       } else {
         const r = await api('quote', { params: { id } });
-        setT(r); setForm({ ...r, discount_pct: Number(r.discount_pct) ? String(Number(r.discount_pct)) : '', vat_rate: String(Number(r.vat_rate)), items: r.items.map(kalemFormu) });
+        setT(r); setForm({ ...r, discount_pct: Number(r.discount_pct) ? String(Number(r.discount_pct)) : '', vat_rate: String(Number(r.vat_rate)), dealer_discount_pct: sayiForm(r.dealer_discount_pct), shipping_cost: sayiForm(r.shipping_cost), items: r.items.map(kalemFormu) });
       }
       setKirli(false);
     } catch (e) { setErr(e); }
@@ -399,31 +418,36 @@ export function TeklifSayfasi({ id }) {
     return () => s.destroy();
   }, [listRef.current, ro, !!form]);
 
-  const sonuc = useMemo(() => form ? hesapla(form.items.map(i => ({ ...i, qty: olcekli(i.qty, 2) === null ? 0 : i.qty, unit_price: olcekli(i.unit_price, 4) === null ? 0 : i.unit_price })), form) : null, [form]);
+  const sonuc = useMemo(() => form ? hesapla(form.items.map(i => ({ ...i, qty: olcekli(i.qty, 2) === null ? 0 : i.qty, unit_price: olcekli(i.unit_price, 4) === null ? 0 : i.unit_price })), { ...form, shipping_cost: olcekli(form.shipping_cost, 2) === null ? 0 : form.shipping_cost, dealer_discount_pct: olcekli(form.dealer_discount_pct, 2) === null ? 0 : form.dealer_discount_pct }) : null, [form]);
 
   const kaydet = async (sessiz) => {
     const ah = {};
     if (!form.customer_id && !form.new_customer) ah.customer = 'Müşteri seçin';
     if (!form.items.length) ah.items = 'En az bir ürün ekleyin';
+    if (form.shipping_cost && (olcekli(form.shipping_cost, 2) === null || Number(olcekli(form.shipping_cost, 2)) < 0)) ah.shipping_cost = 'Geçerli bir tutar girin';
+    if (form.dealer_discount_pct && (olcekli(form.dealer_discount_pct, 2) === null || Number(olcekli(form.dealer_discount_pct, 2)) > 10000)) ah.dealer_discount_pct = '0–100 arası bir oran girin';
     const items = form.items.map(it => {
       const e = {};
       if (olcekli(it.qty, 2) === null || Number(olcekli(it.qty, 2)) <= 0) e.qty = 1;
       if (olcekli(it.unit_price, 4) === null) e.unit_price = 1;
       if (it.discount_pct && (olcekli(it.discount_pct, 2) === null || Number(olcekli(it.discount_pct, 2)) > 10000)) e.discount_pct = 1;
+      if (it.weight_kg && olcekli(it.weight_kg, 3) === null) e.weight_kg = 1;
+      if (it.moq && (olcekli(it.moq, 2) === null || Number(olcekli(it.moq, 2)) <= 0)) e.moq = 1;
       return { ...it, _err: Object.keys(e).length ? e : null };
     });
-    if (items.some(i => i._err)) { ah.items = 'İşaretli adet / fiyat alanlarını düzeltin (birim fiyat zorunlu; 0 da girilebilir).'; setForm(f => ({ ...f, items })); }
+    if (items.some(i => i._err)) { ah.items = 'İşaretli adet / fiyat / ağırlık / minimum sipariş alanlarını düzeltin (birim fiyat zorunlu; 0 da girilebilir).'; setForm(f => ({ ...f, items })); }
     setAlanHata(ah);
     if (Object.keys(ah).length) { toast(Object.values(ah)[0], 'err'); return null; }
     setBusy(true);
     try {
       const body = {
         ...form, id: t?.id,
-        items: form.items.map(({ _key, _err, ...it }) => ({ ...it, discount_pct: it.discount_pct || '0' })),
+        dealer_discount_pct: form.dealer_discount_pct || '0', shipping_cost: form.shipping_cost || null, customer_ref: form.customer_ref || null,
+        items: form.items.map(({ _key, _err, doc_name, doc_size, ...it }) => ({ ...it, discount_pct: it.discount_pct || '0', weight_kg: it.weight_kg || null, moq: it.moq || null, dimensions: it.dimensions || null, doc_id: it.doc_id || null })),
       };
       delete body.events; delete body.revisions; delete body.customer_snapshot;
       const r = await api('quote.save', { body });
-      setT(r); setForm({ ...r, discount_pct: Number(r.discount_pct) ? String(Number(r.discount_pct)) : '', vat_rate: String(Number(r.vat_rate)), items: r.items.map(kalemFormu) });
+      setT(r); setForm({ ...r, discount_pct: Number(r.discount_pct) ? String(Number(r.discount_pct)) : '', vat_rate: String(Number(r.vat_rate)), dealer_discount_pct: sayiForm(r.dealer_discount_pct), shipping_cost: sayiForm(r.shipping_cost), items: r.items.map(kalemFormu) });
       setKirli(false);
       if (!sessiz) toast(yeni ? `${r.label} oluşturuldu` : 'Kaydedildi', 'ok');
       if (yeni) history.replaceState(null, '', '#/teklif/' + r.id);
@@ -498,6 +522,16 @@ export function TeklifSayfasi({ id }) {
           ${!ro && html`<${UrunEkle} onAdd=${kalemEkle} para=${p} />`}
         </div>
 
+        <details class="card dig" style="padding:12px 16px" open=${!!(form.customer_ref || Number(String(form.shipping_cost || '').replace(',', '.')) || Number(String(form.dealer_discount_pct || '').replace(',', '.')))} data-ihracat>
+          <summary><b>İhracat ve tedarik bilgileri</b> <span class="small muted">— isteğe bağlı: müşteri talep referansı, nakliye ücreti, bayi / tedarikçi indirimi</span></summary>
+          <div class="grid g3" style="margin-top:10px">
+            <${Alan} label="Müşteri talep referansı" hint="PDF'te teklif numarasının altında görünür"><input class="in" disabled=${ro} placeholder="ör. müşterinin fiyat talebi no" value=${form.customer_ref || ''} onInput=${e => upd({ customer_ref: e.target.value })} /></${Alan}>
+            <${Alan} label=${`Nakliye ücreti (${PARA_AD[p]}, ${form.vat_mode === 'dahil' ? 'KDV dahil' : 'KDV hariç'})`} err=${alanHata.shipping_cost}><input class="in num" inputmode="decimal" disabled=${ro} placeholder="0,00" value=${form.shipping_cost || ''} onInput=${e => upd({ shipping_cost: e.target.value })} /></${Alan}>
+            <${Alan} label="Bayi / tedarikçi indirimi (%)" err=${alanHata.dealer_discount_pct} hint="Genel iskontodan sonra uygulanır"><input class="in num" inputmode="decimal" disabled=${ro} placeholder="0" value=${form.dealer_discount_pct || ''} onInput=${e => upd({ dealer_discount_pct: e.target.value })} /></${Alan}>
+          </div>
+          <div class="small muted">Ürün ağırlığı, ebatı, minimum sipariş miktarı ve teknik PDF belgesi her ürün satırındaki "isteğe bağlı" bölümden girilir.</div>
+        </details>
+
         <div class="card">
           <div class="hd"><h2>Koşullar ve notlar</h2></div>
           <div class="bd frow">
@@ -520,6 +554,8 @@ export function TeklifSayfasi({ id }) {
             ${sonuc.satirIskonto > 0 && html`<div class="tr"><span>Satır iskontoları</span><span>−${paraYaz(sonuc.satirIskonto, p)}</span></div>`}
             <div class="tr"><span>Ara toplam</span><span>${paraYaz(sonuc.satirToplam, p)}</span></div>
             ${sonuc.genelIskonto > 0 && html`<div class="tr"><span>Genel iskonto (%${form.discount_pct})</span><span>−${paraYaz(sonuc.genelIskonto, p)}</span></div>`}
+            ${sonuc.bayiIskonto > 0 && html`<div class="tr"><span>Bayi / tedarikçi indirimi (%${form.dealer_discount_pct})</span><span>−${paraYaz(sonuc.bayiIskonto, p)}</span></div>`}
+            ${sonuc.nakliye > 0 && html`<div class="tr"><span>Nakliye ücreti</span><span>${paraYaz(sonuc.nakliye, p)}</span></div>`}
             <div class="tr sub"><span>${form.vat_mode === 'dahil' ? 'KDV hariç tutar' : 'Toplam (KDV hariç)'}</span><span>${paraYaz(sonuc.matrah, p)}</span></div>
             <div class="tr"><span>KDV (%${form.vat_rate || 0}${form.vat_mode === 'dahil' ? ', dahil' : ''})</span><span>${paraYaz(sonuc.kdv, p)}</span></div>
             <div class="tr big"><span>Genel toplam</span><span>${paraYaz(sonuc.toplam, p)}</span></div>

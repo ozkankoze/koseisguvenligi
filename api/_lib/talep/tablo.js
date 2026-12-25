@@ -125,7 +125,15 @@ export function satirlariTamamla(kayitlar, kolonlar) {
 // Tablo dışı metinleri bölümlere ayır
 export function bolumleriAyir(parcalar) {
   const once = [], sonra = [];
-  for (const p of parcalar) (p.sonra ? sonra : once).push(p.text);
+  // konum bilgisi varsa (PDF), yan yana kutuları ayrı bloklar olarak sırala: önce sol sütun, sonra sağ
+  const sirala = list => {
+    if (!list.some(p => p.x !== undefined)) return list.map(p => p.text);
+    const bloklar = [];
+    for (const p of list) { const b = bloklar.find(b => Math.abs(b.x - (p.x ?? 0)) < 60 && b.sayfa === p.sayfa); if (b) b.items.push(p); else bloklar.push({ x: p.x ?? 0, sayfa: p.sayfa, items: [p] }); }
+    return bloklar.sort((a, b) => a.sayfa - b.sayfa || (b.items[0].y - a.items[0].y > 40 ? 1 : a.items[0].y - b.items[0].y > 40 ? -1 : a.x - b.x)).flatMap(b => b.items.map(p => p.text));
+  };
+  for (const t of sirala(parcalar.filter(p => !p.sonra))) once.push(t);
+  for (const t of sirala(parcalar.filter(p => p.sonra))) sonra.push(t);
   const bolumler = [];
   if (once.length) bolumler.push({ tur: 'giris', baslik: 'Belge başlığı ve giriş', metin: once.join('\n') });
   if (sonra.length) {
@@ -136,7 +144,8 @@ export function bolumleriAyir(parcalar) {
       else maddeler[maddeler.length - 1] += ' ' + t;
     }
     const kosul = maddeler.some(m => BOLUM_RE.test(m) || /kdv|nakliye|odeme|vade|teslim|gecerli|muadil|fiyat/i.test(norm(m)));
-    bolumler.push({ tur: kosul ? 'kosullar' : 'notlar', baslik: (maddeler.find(m => BOLUM_RE.test(m)) || (kosul ? 'Teklif koşulları ve notlar' : 'Notlar')).replace(/:\s*$/, ''),
+    const bas = maddeler.find(m => BOLUM_RE.test(m) && !/^\W*(sayg|imza|onaylayan|haz[iı]rlayan)/i.test(m) && m.length < 60);
+    bolumler.push({ tur: kosul ? 'kosullar' : 'notlar', baslik: (bas || (kosul ? 'Teklif koşulları ve notlar' : 'Notlar')).replace(/:\s*$/, ''),
       maddeler: maddeler.filter(m => !(BOLUM_RE.test(m) && m.length < 40)) });
   }
   return bolumler;

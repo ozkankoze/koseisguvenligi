@@ -16,6 +16,7 @@ const carp = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[
 const uygula = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
 // Sayfadaki çizgi parçaları ve görsel kutuları
+export { cizimler as _cizimler };
 async function cizimler(page) {
   const ops = await page.getOperatorList();
   const yatay = [], dikey = [], gorseller = [];
@@ -94,6 +95,16 @@ function hucreler(line) {
   return out.map(c => ({ ...c, text: c.text.trim() }));
 }
 
+// Tablo dışı satır: yan yana duran ayrı kutular (adres kutusu, açıklama kutusu) birbirine karışmasın
+function parcala(l) {
+  const out = []; let cur = null;
+  for (const it of l.items) {
+    if (cur && it.x - cur.x1 < Math.max(24, it.h * 2.5)) { cur.text += (it.x - cur.x1 > it.h * 0.15 ? ' ' : '') + it.s; cur.x1 = it.x + it.w; }
+    else { cur = { text: it.s, x0: it.x, x1: it.x + it.w }; out.push(cur); }
+  }
+  return out.map(c => ({ ...c, text: c.text.replace(/\s+/g, ' ').trim() })).filter(c => c.text);
+}
+
 export async function pdfTalepOku(buf) {
   let doc;
   try {
@@ -143,11 +154,13 @@ function tabloCoz(sayfalar, atlanan) {
     const aktif = kolonlar && !tabloBitti;
     // tablo dışı metin: başlıktan önceki satırlar
     const onceki = cols ? lines.slice(0, cols ? bas - (cols.ikiSatir ? 1 : 0) : 0) : (!aktif ? lines : []);
-    if (onceki.length && !(!cols && tabloBulundu && !tabloBitti)) bolumler.push(...onceki.map(l => ({ sayfa: s.no, y: l.y, text: l.text })));
+    if (onceki.length && !(!cols && tabloBulundu && !tabloBitti)) bolumler.push(...onceki.flatMap(l => parcala(l).map(c => ({ sayfa: s.no, y: l.y, x: c.x0, text: c.text }))));
     if (!aktif) continue;
 
     // sütun sınırları: dikey çizgiler varsa onlara hizala
-    const cizgiX = [...new Set(s.dikey.filter(d => d.y1 - d.y0 > 20).map(d => Math.round(d.x)))].sort((a, b) => a - b);
+    // yalnızca tablo başlığı hizasından geçen dikey çizgiler (sayfadaki başka kutuların kenarları sütun sınırı değildir)
+    const basY = govdeUst ?? null;
+    const cizgiX = [...new Set(s.dikey.filter(d => d.y1 - d.y0 > 20 && (basY === null || (d.y0 <= basY + 1 && d.y1 >= basY - 2))).map(d => Math.round(d.x)))].sort((a, b) => a - b);
     const kol = kolonlar.map((k, i) => ({ ...k }));
     if (cizgiX.length >= 2) {
       for (const k of kol) {
@@ -163,6 +176,9 @@ function tabloCoz(sayfalar, atlanan) {
     const yataylar = s.yatay.filter(h => h.x1 - h.x0 > (kol[kol.length - 1].x1 - kol[0].x0) * 0.6).map(h => h.y).sort((a, b) => b - a);
     const cizgili = yataylar.filter(y => y < ustY + 30).length >= 2;
     if (cizgili) altY = Math.min(...yataylar.filter(y => y < ustY + 30)) - 0.5;
+    // sütun çizgileri bir yerde bitiyorsa tablo orada biter (altındaki sayfa çerçevesi / alt bilgi kutusu tablo değildir)
+    const sutunCizgi = s.dikey.filter(d => d.y1 - d.y0 > 20 && basY !== null && d.y0 <= basY + 1 && d.y1 >= basY - 2 && d.x > kol[0].x0 + 5 && d.x < kol[kol.length - 1].x1 - 5);
+    if (cizgili && sutunCizgi.length >= 2) altY = Math.max(altY, Math.min(...sutunCizgi.map(d => d.y0)) - 1.5);
     for (const l of govde) {
       const t = l.text;
       if (BOLUM_RE.test(t) && (!cizgili || l.y < altY + 2) || (!cizgili && /^(genel )?toplam\b|^ara toplam|^kdv\b/i.test(t.replace(/^\W+/, '')) && l.x0 > kol[0].x0 + 40)) {
@@ -175,7 +191,7 @@ function tabloCoz(sayfalar, atlanan) {
     }
     const ici = govde.filter(l => l.y > altY);
     const disi = govde.filter(l => l.y <= altY);
-    bolumler.push(...disi.map(l => ({ sayfa: s.no, y: l.y, text: l.text, sonra: true })));
+    bolumler.push(...disi.flatMap(l => parcala(l).map(c => ({ sayfa: s.no, y: l.y, x: c.x0, text: c.text, sonra: true }))));
     // satır sınırları
     let sinirlar;
     if (cizgili) {
@@ -183,6 +199,19 @@ function tabloCoz(sayfalar, atlanan) {
       const ys = [...new Set(yataylar.filter(y => y < ustY + 3 && y >= altY - 1).map(y => Math.round(y * 2) / 2))].sort((a, b) => b - a);
       sinirlar = [];
       for (let i = 0; i < ys.length - 1; i++) if (ys[i] - ys[i + 1] > 4) sinirlar.push([ys[i], ys[i + 1]]);
+      // satırlar arasında çizgi olmayan çerçeveli tablolar: bir bant içinde birden fazla sıra / adet değeri varsa bandı böl
+      const capaK = kol.find(k => k.rol === 'sira') || kol.find(k => k.rol === 'adet');
+      if (capaK) {
+        const bolunmus = [];
+        for (const [ust, alt] of sinirlar) {
+          const capalar = ici.filter(l => l.y < ust && l.y > alt && l.items.some(it => it.x + it.w / 2 >= capaK.x0 - 2 && it.x + it.w / 2 <= capaK.x1 + 2 && /\d/.test(it.s)));
+          if (capalar.length < 2) { bolunmus.push([ust, alt]); continue; }
+          let u = ust;
+          for (let i = 1; i < capalar.length; i++) { const sinir = capalar[i].y + capalar[i].h * 1.3; bolunmus.push([u, sinir]); u = sinir; }
+          bolunmus.push([u, alt]);
+        }
+        sinirlar = bolunmus;
+      }
     } else {
       yontem = yontem || 'çizgisiz tablo (sütun hizası)';
       // çapa satırları: sıra no veya adet sütununda değer olan satırlar
@@ -202,7 +231,7 @@ function tabloCoz(sayfalar, atlanan) {
         // son satırdan sonra uzak metin varsa tablo bitmiştir
         const son = capa[capa.length - 1];
         const fazla = ici.filter(l => l.y < son.y - son.h * 2.6);
-        if (fazla.length) { sinirlar[sinirlar.length - 1][1] = son.y - son.h * 2.6; bolumler.push(...fazla.map(l => ({ sayfa: s.no, y: l.y, text: l.text, sonra: true }))); tabloBitti = true; }
+        if (fazla.length) { sinirlar[sinirlar.length - 1][1] = son.y - son.h * 2.6; bolumler.push(...fazla.flatMap(l => parcala(l).map(c => ({ sayfa: s.no, y: l.y, x: c.x0, text: c.text, sonra: true })))); tabloBitti = true; }
       }
     }
     for (const [ust, alt] of sinirlar) {
@@ -211,7 +240,7 @@ function tabloCoz(sayfalar, atlanan) {
       // tablonun altındaki ayrı çerçeveli kutu (koşullar, notlar, toplamlar): ürün satırı değil, tablo burada biter
       if (BOLUM_RE.test(icinde[0].text) || TOPLAM_RE.test(norm(icinde[0].text))) {
         const kalan = ici.filter(l => l.y < ust);
-        bolumler.push(...kalan.map(l => ({ sayfa: s.no, y: l.y, text: l.text, sonra: true })));
+        bolumler.push(...kalan.flatMap(l => parcala(l).map(c => ({ sayfa: s.no, y: l.y, x: c.x0, text: c.text, sonra: true }))));
         tabloBitti = true; break;
       }
       const hucre = {};

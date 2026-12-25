@@ -130,3 +130,25 @@ test('gerçek Hisar Makina belgesi (yalnızca yerelde; müşteri belgesi depoya 
   assert.equal(k[5].suggestion, 'BD-K46'); assert.ok(a.satirlar[5].oneri.elenen.some(e => e.kod === 'BD-K45'));
   assert.equal(k[6].suggestion, 'BD-G01-RED');
 });
+
+// Gerçek müşteri talebi: belge ve beklenen değerler depoya konmaz; yerelde ortam değişkenleriyle çalışır.
+//   GERCEK_TALEP_PDF=/yol/belge.pdf GERCEK_TALEP_BEKLENEN=/yol/beklenen.json
+test('gerçek tedarikçi talebi (yalnızca yerelde; müşteri belgesi ve bilgileri depoya konmaz)', { skip: !(process.env.GERCEK_TALEP_PDF && process.env.GERCEK_TALEP_BEKLENEN) && 'GERCEK_TALEP_PDF / GERCEK_TALEP_BEKLENEN tanımlı değil' }, async () => {
+  const b = JSON.parse(fs.readFileSync(process.env.GERCEK_TALEP_BEKLENEN, 'utf8'));
+  const a = await talepAnaliz({ buf: fs.readFileSync(process.env.GERCEK_TALEP_PDF), ext: 'pdf' }, taban);
+  assert.equal(a.belge.talep_no, b.talep_no); assert.equal(a.belge.firma, b.firma); assert.equal(a.belge.tarih, b.tarih);
+  assert.equal(a.satirlar.length, b.kalem, 'yalnızca ürün kalemleri; yanıt süresi ve ticari koşullar ürün değil');
+  assert.equal(a.satirlar[0].adet, b.adet); assert.match(a.satirlar[0].birim, /adet/i);
+  assert.ok(a.bolumler.some(x => x.baslik === 'Ticari koşullar (ürün değil)'));
+  assert.ok(a.belge.orijinal.istendi); assert.equal(a.belge.orijinal.marka, b.marka);
+  assert.ok(a.belge.istenenler.includes('nakliye') && a.belge.istenenler.includes('moq') && a.belge.istenenler.includes('indirim'));
+  assert.deepEqual(a.belge.standartlar, b.standartlar);
+  const o = a.satirlar[0].oneri, k = satirKaydi(a.satirlar[0]);
+  assert.equal(o.katalog_disi.kod, b.kod); assert.equal(k.match_kind, 'katalog_disi'); assert.equal(k.suggestion, null);
+  assert.deepEqual(o.talep_ozellik.cene_malzeme.deger, [b.cene]); assert.equal(o.talep_ozellik.kelepce_yukseklik.deger.max, b.kelepce_mm);
+  assert.ok(o.uyarilar.some(u => /Renk çelişkisi/.test(u) && b.renkler.every(r => u.includes(r))));
+  assert.ok(o.uyarilar.some(u => /sürümler arasında farklı/.test(u)), 'eski / güncel üretici bilgisi farkı');
+  assert.ok(o.adaylar.every(c => c.durum !== 'tam'), 'orijinal istendiği için muadiller kesin uyum sayılmaz');
+  assert.ok(o.adaylar.some(c => c.kod === b.seri_muadil), 'aynı serinin katalogdaki modeli aday olarak görünür');
+  assert.ok(a.uyarilar.some(u => /garantisi verilmez/.test(u)));
+});

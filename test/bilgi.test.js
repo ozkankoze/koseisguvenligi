@@ -29,6 +29,8 @@ test('bilgi tabanı: 347 ürün ve 48 varyant kodu analiz edildi; her ürünün 
 
 const URETICI = JSON.parse(fs.readFileSync(new URL('../api/_lib/bilgi/uretici.json', import.meta.url)));
 const ureticiMetni = new Map(URETICI.kayitlar.map(r => [r.kaynak, [r.baslik, r.ozet, ...(r.secim || []).map(x => x.aciklama)].join(' ')]));
+const ESKI = JSON.parse(fs.readFileSync(new URL('../api/_lib/bilgi/uretici-eski.json', import.meta.url)));
+for (const r of ESKI.kayitlar) ureticiMetni.set(ESKI.url, (ureticiMetni.get(ESKI.url) || '') + ' ' + r.ham);
 test('bilgi tabanı: her özelliğin kaynağı var; kaynakta olmayan özellik uydurulmuyor', () => {
   for (const u of taban) for (const [k, v] of Object.entries(u.ozellik)) {
     assert.ok(v.kaynak?.length && v.kaynak.every(s => s.alan), `${u.kod}.${k}: kaynak yok`);

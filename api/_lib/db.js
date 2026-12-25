@@ -48,7 +48,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -287,6 +287,31 @@ CREATE TABLE IF NOT EXISTS learned_matches (
   last_used_at timestamptz
 );
 CREATE UNIQUE INDEX IF NOT EXISTS learned_matches_u ON learned_matches(phrase_norm, code);
+
+-- V1.4: ihracat / endüstriyel tedarik teklif alanları (hepsi isteğe bağlı), teknik belgeler, katalog dışı orijinal ürün
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS shipping_cost numeric(14,2);
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS dealer_discount_pct numeric(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS customer_ref text;
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS weight_kg numeric(10,3);
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS dimensions text;
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS moq numeric(12,2);
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS doc_id int;
+ALTER TABLE quote_items DROP CONSTRAINT IF EXISTS quote_items_match_type_check;
+ALTER TABLE quote_items ADD CONSTRAINT quote_items_match_type_check CHECK (match_type IN ('katalog','muadil','manuel','katalog_disi'));
+CREATE TABLE IF NOT EXISTS documents (
+  id serial PRIMARY KEY,
+  name text NOT NULL,
+  mime text NOT NULL,
+  size int NOT NULL,
+  data bytea NOT NULL,
+  created_by int,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS doc_info jsonb;
+ALTER TABLE request_lines DROP CONSTRAINT IF EXISTS request_lines_decision_check;
+ALTER TABLE request_lines ADD CONSTRAINT request_lines_decision_check CHECK (decision IN ('bekliyor','onaylandi','muadil_onaylandi','manuel','haric','katalog_disi'));
+ALTER TABLE request_lines DROP CONSTRAINT IF EXISTS request_lines_match_kind_check;
+ALTER TABLE request_lines ADD CONSTRAINT request_lines_match_kind_check CHECK (match_kind IN ('birebir','tam','muadil','belirsiz','eksik','yok','katalog_disi'));
 
 -- V1.1: veritabanı içi yedekler (sıkıştırılmış JSON)
 CREATE TABLE IF NOT EXISTS backups (

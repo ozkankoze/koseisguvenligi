@@ -384,3 +384,11 @@ img.kimg{width:86px;height:86px;object-fit:contain;border:1px solid var(--line);
 .kbo tr.duz td{background:#eef3ff}.kbo tr.bil td{background:#fffaf0}
 .pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:#f1f3f6;margin:2px 4px 2px 0}
 @media (max-width:900px){.kbd{grid-template-columns:1fr}}
+/* V1.4: katalog dışı orijinal ürün kartı */
+.kdisi{border:1px solid #f1c27d;background:#fffaf0;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.kdisi h4{margin-top:0}
+/* V1.4: teklif kalemi isteğe bağlı ihracat bilgileri */
+.ekb{grid-column:1/-1;margin-top:4px}
+.ekb summary{cursor:pointer;font-size:12px;color:var(--mut)}
+.ekg{display:grid;grid-template-columns:120px 1fr 140px auto;gap:6px;margin-top:6px;align-items:center}
+@media (max-width:720px){.ekg{grid-template-columns:1fr 1fr}}

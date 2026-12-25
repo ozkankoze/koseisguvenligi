@@ -2,6 +2,7 @@
 import { pdfTalepOku } from './pdfyapi.js';
 import { satirlariTamamla, bolumleriAyir, hucreliTablo, adetOku, BOLUM_RE } from './tablo.js';
 import { readXlsx, readCsv } from '../xlsx.js';
+import { ticariSatirMi, satirTemizle, belgeBilgisi, ISTEK_AD } from './belge.js';
 import { urunOner, aileTespit, kodlariAyikla } from '../bilgi/motor.js';
 import { norm } from '../bilgi/sozluk.js';
 import { HttpError } from '../valid.js';
@@ -102,30 +103,50 @@ export async function talepAnaliz({ buf = null, ext = '', text = null }, taban, 
     tablo = hucreliTablo(sheets) || metinTablosu(buf.toString('utf8'));
   } else throw new HttpError(415, 'Desteklenen dosyalar: PDF, XLSX, CSV.');
 
+  // ürün satırı gibi görünen ticari satırlar (yanıt / teslim süresi, ödeme, nakliye) ürün değildir
+  const ticari = tablo.satirlar.filter(ticariSatirMi);
+  if (ticari.length) {
+    tablo.satirlar = tablo.satirlar.filter(x => !ticari.includes(x));
+    tablo.bolumler = [...(tablo.bolumler || []), { tur: 'kosullar', baslik: 'Ticari koşullar (ürün değil)', maddeler: ticari.map(t => [t.kod && t.kod !== t.ad?.split(':')[0] ? t.kod : null, t.ad, t.teknik].filter(Boolean).join(' — ').replace(/\n/g, ' ')) }];
+    tablo.satirlar.forEach((x, i) => { if (/^\d+$/.test(x.sira || '')) x.sira = String(i + 1); });
+  }
+  const refler = [];
+  for (const x of tablo.satirlar) { const t = satirTemizle(x); refler.push(...t.ref); }
   if (!tablo.satirlar.length) throw new HttpError(422, 'Belgede ürün satırı bulunamadı.');
   if (tablo.satirlar.length > 300) throw new HttpError(422, 'Bir talepte en fazla 300 kalem analiz edilebilir.');
   const eksikAdet = tablo.satirlar.filter(s => s.adet === null).length;
   if (eksikAdet) uyarilar.push(`${eksikAdet} kalemde adet okunamadı; teklife aktarmadan önce adedi elle girin.`);
   const satirlar = tablo.satirlar.map(s => ({ ...s, oneri: urunOner({ ad: s.ad || '', teknik: s.teknik || '', model: s.kod || '' }, taban, { ogrenilen: secenek.ogrenilen || [] }) }));
-  return { satirlar, bolumler: tablo.bolumler, yontem: tablo.yontem, kolonlar: tablo.kolonlar || null, uyarilar };
+  const belge = belgeBilgisi({ bolumler: tablo.bolumler, satirlar: tablo.satirlar, ticari, refler });
+  if (belge.orijinal?.istendi) {
+    uyarilar.push(`Müşteri orijinal / birebir ürün istiyor${belge.orijinal.marka ? ` (${belge.orijinal.marka})` : ''}. Muadil sunulacaksa birebir aynılık teknik belgeyle gösterilmeli; yönetici onayı olmadan eşdeğerlik, stok veya sertifika garantisi verilmez.`);
+    for (const x of satirlar) {
+      x.oneri.orijinal_istendi = true; x.oneri.orijinal_marka = belge.orijinal.marka || null;
+      // müşteri orijinal istiyorsa katalog kodu birebir aynı olmayan hiçbir aday "tam uyumlu" sayılmaz
+      for (const c of x.oneri.adaylar) if (!c.kod_esles && c.durum === 'tam') { c.durum = 'muadil'; c.gerekce.push('Müşteri orijinal / birebir ürün istiyor: bu aday ancak yönetici onayıyla muadil olarak sunulabilir'); }
+    }
+  }
+  if (belge.standartlar?.length) uyarilar.push(`Talepte standart / sertifika belirtilmiş: ${belge.standartlar.join(', ')}. Uygunluk belgesi yönetici teyidi olmadan garanti edilmez.`);
+  if (belge.istenenler?.length) uyarilar.push(`Müşteri teklifte şu bilgileri istiyor: ${belge.istenenler.map(k => ISTEK_AD[k]).join(', ')}.`);
+  return { satirlar, bolumler: tablo.bolumler, yontem: tablo.yontem, kolonlar: tablo.kolonlar || null, uyarilar, belge };
 }
 
 // Motor sonucu → veritabanı satırı alanları
 export function satirKaydi(s) {
   const o = s.oneri;
   const ilk = o.adaylar[0];
-  const kind = !ilk ? 'yok' : ilk.durum === 'tam' ? (ilk.kod_esles ? 'birebir' : 'tam') : ilk.durum;
+  const kind = o.katalog_disi ? 'katalog_disi' : !ilk ? 'yok' : ilk.durum === 'tam' ? (ilk.kod_esles ? 'birebir' : 'tam') : ilk.durum;
   const uyar = [...o.uyarilar];
   if (s.adet === null) uyar.unshift('Adet okunamadı — elle girin');
   else if (!s.adet_kesin) uyar.unshift(`Adet belirsiz: "${s.adet_ham}"`);
   if (ilk && ilk.farkli.length) uyar.push(...ilk.farkli.map(f => `${f.ad}: talep ${f.talep}, ${ilk.kod} ${f.urun}`));
-  if (ilk && ilk.eksik.some(x => x.kritik)) uyar.push(...ilk.eksik.filter(x => x.kritik).map(x => `${x.ad}: talep ${x.talep}, ${ilk.kod} için kaynakta ${x.aciklama || 'bilgi yok'} — teyit edin`));
+  if (ilk && ilk.eksik.some(x => x.kritik)) uyar.push(...ilk.eksik.filter(x => x.kritik).map(x => `${x.ad}: talep ${x.talep}, ${ilk.kod} için ${x.aciklama ? x.aciklama.charAt(0).toLocaleLowerCase('tr') + x.aciklama.slice(1) : 'kaynakta bilgi yok'} — teyit edin`));
   // listede gösterilecek kısa aday özeti (eski arayüz uyumu)
   const candidates = o.adaylar.map(a => ({ code: a.kod, catalog_code: a.aile_kodu, name: a.ad, img: a.gorsel, score: a.guven, durum: a.durum, type: a.kategori }));
   return {
     raw: s.ham || [s.ad, s.teknik].filter(Boolean).join(' | '),
     req_code: s.kod || o.kodlar.ic[0] || o.kodlar.dis[0] || null, req_desc: [s.ad, s.teknik].filter(Boolean).join(' · ').slice(0, 1000),
-    qty: s.adet, attrs: o.talep_ozellik, candidates, suggestion: ilk && kind !== 'yok' ? ilk.kod : null, match_kind: kind,
+    qty: s.adet, attrs: o.talep_ozellik, candidates, suggestion: ilk && !['yok', 'katalog_disi'].includes(kind) ? ilk.kod : null, match_kind: kind,
     confidence: ilk ? ilk.guven : 0, warnings: [...new Set(uyar)],
     seq: s.sira, req_name: s.ad, req_tech: s.teknik, unit: s.birim, qty_raw: s.adet_ham || null, qty_certain: !!s.adet_kesin, page: s.sayfa || null, image: s.gorsel || null,
     analysis: o,

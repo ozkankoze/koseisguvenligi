@@ -1,0 +1,744 @@
+{
+"kaynak": "BOSHI (BOZZYS) Safety Padlock kataloğu, PDF, 2015 (oluşturma 19.09.2015, değişiklik 14.10.2015)",
+"url": "https://es.oshalock.com/uploads-osha/1-m/pdf/Safety-Padlock.pdf",
+"tarih": "2015-10-14",
+"not": "Yalnızca katalogdaki tabloda açıkça yazan bilgiler alındı (kod, renk, kilit kolu tipi, kilit kolu uzunluğu, sıcaklık aralığı, iletken olmayan gövde).",
+"kayitlar": [
+{
+"kod": "BD-G01",
+"baslik": "Steel Shackle (Red)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"kirmizi"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G01 Steel Shackle (Red); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G02",
+"baslik": "Steel Shackle (Yellow)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"sari"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G02 Steel Shackle (Yellow); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G03",
+"baslik": "Steel Shackle (Blue)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"mavi"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G03 Steel Shackle (Blue); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G04",
+"baslik": "Steel Shackle (Green)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"yesil"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G04 Steel Shackle (Green); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G05",
+"baslik": "Steel Shackle (Black)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"siyah"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G05 Steel Shackle (Black); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G06",
+"baslik": "Steel Shackle (White)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"beyaz"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G06 Steel Shackle (White); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G07",
+"baslik": "Steel Shackle (Orange)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"turuncu"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G07 Steel Shackle (Orange); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G08",
+"baslik": "Steel Shackle (Purple)",
+"seri": "BD-G01",
+"ozellik": {
+"renk": [
+"mor"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G08 Steel Shackle (Purple); shackle chrome plating; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G11",
+"baslik": "Nylon Shackle (Red)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"kirmizi"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G11 Nylon Shackle (Red); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G12",
+"baslik": "Nylon Shackle (Yellow)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"sari"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G12 Nylon Shackle (Yellow); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G13",
+"baslik": "Nylon Shackle (Blue)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"mavi"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G13 Nylon Shackle (Blue); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G14",
+"baslik": "Nylon Shackle (Green)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"yesil"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G14 Nylon Shackle (Green); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G15",
+"baslik": "Nylon Shackle (Black)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"siyah"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G15 Nylon Shackle (Black); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G16",
+"baslik": "Nylon Shackle (White)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"beyaz"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G16 Nylon Shackle (White); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G17",
+"baslik": "Nylon Shackle (Orange)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"turuncu"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G17 Nylon Shackle (Orange); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G18",
+"baslik": "Nylon Shackle (Purple)",
+"seri": "BD-G11",
+"ozellik": {
+"renk": [
+"mor"
+],
+"cene_malzeme": [
+"naylon"
+],
+"kelepce_yukseklik": {
+"min": 38,
+"max": 38
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G18 Nylon Shackle (Purple); non-conductive shackle made from Nylon; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G51",
+"baslik": "Short Shackle (Red)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"kirmizi"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G51 Short Shackle (Red); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G52",
+"baslik": "Short Shackle (Yellow)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"sari"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G52 Short Shackle (Yellow); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G53",
+"baslik": "Short Shackle (Blue)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"mavi"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G53 Short Shackle (Blue); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G54",
+"baslik": "Short Shackle (Green)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"yesil"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G54 Short Shackle (Green); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G55",
+"baslik": "Short Shackle (Black)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"siyah"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G55 Short Shackle (Black); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G56",
+"baslik": "Short Shackle (White)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"beyaz"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G56 Short Shackle (White); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G57",
+"baslik": "Short Shackle (Orange)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"turuncu"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G57 Short Shackle (Orange); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G58",
+"baslik": "Short Shackle (Purple)",
+"seri": "BD-G51",
+"ozellik": {
+"renk": [
+"mor"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 25,
+"max": 25
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G58 Short Shackle (Purple); steel shackle; the length of shackle is 25mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G61",
+"baslik": "Ultra Short Shackle (Red)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"kirmizi"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G61 Ultra Short Shackle (Red); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G62",
+"baslik": "Ultra Short Shackle (Yellow)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"sari"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G62 Ultra Short Shackle (Yellow); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G63",
+"baslik": "Ultra Short Shackle (Blue)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"mavi"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G63 Ultra Short Shackle (Blue); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G64",
+"baslik": "Ultra Short Shackle (Green)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"yesil"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G64 Ultra Short Shackle (Green); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G65",
+"baslik": "Ultra Short Shackle (Black)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"siyah"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G65 Ultra Short Shackle (Black); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G66",
+"baslik": "Ultra Short Shackle (White)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"beyaz"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G66 Ultra Short Shackle (White); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G67",
+"baslik": "Ultra Short Shackle (Orange)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"turuncu"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G67 Ultra Short Shackle (Orange); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+},
+{
+"kod": "BD-G68",
+"baslik": "Ultra Short Shackle (Purple)",
+"seri": "BD-G61",
+"ozellik": {
+"renk": [
+"mor"
+],
+"cene_malzeme": [
+"celik"
+],
+"kelepce_yukseklik": {
+"min": 20,
+"max": 20
+},
+"sicaklik": {
+"min": -57,
+"max": 177
+},
+"iletken_degil": true
+},
+"ham": "BD-G68 Ultra Short Shackle (Purple); steel shackle; the length of shackle is 20 mm; non-conductive PA lock body, passed temperature from -57℃ to +177℃"
+}
+]
+}

@@ -156,3 +156,20 @@ test('yapıştırılan metin: başta yazan adet ("20 adet ...")', () => {
   assert.deepEqual(t.satirlar.map(s => s.adet), [20, 4]);
   assert.equal(t.satirlar[0].ad, 'emniyet asma kilidi 38 mm kırmızı');
 });
+
+// ---------------- V1.4 ----------------
+test('çerçeveli tedarikçi formu: satır çizgisi yok, ticari satır ürün değil, talep bilgileri, renk çelişkisi, orijinal istek', async () => {
+  const a = await analiz('cerceveli-tedarikci.pdf');
+  assert.equal(a.satirlar.length, 1, 'YANIT SÜRESİ satırı ürün sayılmaz');
+  assert.equal(a.satirlar[0].adet, 6); assert.equal(a.satirlar[0].kod, 'BDG12');
+  assert.ok(!/Fiyat talebimiz|Ürün kodu/.test(a.satirlar[0].ad), 'referans satırları ürün adından ayrılır');
+  assert.ok(a.bolumler.some(b => b.baslik === 'Ticari koşullar (ürün değil)' && /24 saat/.test(b.maddeler[0])));
+  assert.equal(a.belge.talep_no, 'KP1234'); assert.equal(a.belge.firma, 'KURGUPARTS'); assert.equal(a.belge.tarih, '20.12.2026');
+  assert.equal(a.belge.temsilci, 'Ayşe YILMAZ'); assert.equal(a.belge.eposta, 'ayse.yilmaz@kurguparts.example');
+  assert.equal(a.belge.yanit_suresi, '24 saat içinde');
+  assert.ok(a.belge.orijinal.istendi); assert.ok(a.belge.istenenler.includes('moq') && a.belge.istenenler.includes('nakliye'));
+  const o = a.satirlar[0].oneri;
+  assert.equal(o.adaylar[0].kod, 'BD-G12-YLW', 'renk eki yazılmamış katalog kodu (BD-G12) bulunur');
+  assert.ok(o.uyarilar.some(u => /Renk çelişkisi/.test(u))); assert.ok(!o.talep_ozellik.renk, 'çelişkili renk eşleştirmede kullanılmaz');
+  assert.ok(o.adaylar.every(c => c.kod_esles || c.durum !== 'tam'), 'orijinal istendiğinde muadil "tam" sayılmaz');
+});

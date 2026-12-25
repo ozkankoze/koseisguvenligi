@@ -5,9 +5,11 @@ import { katalogYukle, katalogAra } from './katalog.js';
 import { MusteriSec } from './sayfa-musteri.js';
 import { OZAD, ozDeger } from './urunbilgi-ortak.js';
 
-const TUR = { birebir: 'Birebir kod', tam: 'Tam uyumlu', muadil: 'Muadil aday', eksik: 'Eksik teknik bilgi', belirsiz: 'Emin değil', yok: 'Eşleşme yok' };
+const TUR = { birebir: 'Birebir kod', tam: 'Tam uyumlu', muadil: 'Muadil aday', eksik: 'Eksik teknik bilgi', belirsiz: 'Emin değil', yok: 'Eşleşme yok', katalog_disi: 'Katalog dışı orijinal ürün' };
 const ADAY_DURUM = { tam: ['Tam uyumlu', 'b-birebir'], muadil: ['Muadil aday', 'b-muadil'], eksik: ['Teyit gerekir', 'b-belirsiz'] };
-const KARAR = { onaylandi: 'Birebir onaylandı', muadil_onaylandi: 'Muadil olarak onaylandı', manuel: 'Elle seçildi', haric: 'Teklife alınmayacak' };
+const KARAR = { onaylandi: 'Birebir onaylandı', muadil_onaylandi: 'Muadil olarak onaylandı', manuel: 'Elle seçildi', haric: 'Teklife alınmayacak', katalog_disi: 'Katalog dışı orijinal ürün teklife alınacak (tedarikçi teyidiyle)' };
+const ISTEK_AD = { nakliye: 'Nakliye / gönderi masrafı', moq: 'Minimum sipariş miktarı', islem_masrafi: 'İşlem masrafları', teslim_suresi: 'Teslim süresi', indirim: 'Temsilci / bayi indirimi', son_kullaniciya_teslim: 'Son kullanıcıya doğrudan teslimat', teknik_belge: 'Teknik bilgi / belge', birebir: 'Birebir aynı ürün teminatı' };
+const KD_DURUM = { esles: ['✓', 'ok'], farkli: ['✕', 'no'], kismi: ['?', 'q'], bilinmiyor: ['?', 'q'], celiski: ['!', 'no'] };
 const renk = c => c >= 85 ? 'var(--ok)' : c >= 60 ? '#c98a00' : c >= 35 ? 'var(--warn)' : 'var(--red)';
 const MAX = 3.4 * 1024 * 1024;
 
@@ -217,7 +219,7 @@ function Satir({ l, r, kilit, onKarar }) {
   return html`<div class=${'ln2' + (karari ? ' karar' : '')} id=${'satir-' + l.position}>
     <div class="lnh">
       <span class="no">${l.seq || l.position}</span>
-      <span class=${'badge b-' + (l.match_kind === 'tam' ? 'birebir' : l.match_kind === 'eksik' ? 'belirsiz' : l.match_kind)}>${TUR[l.match_kind]}</span>
+      <span class=${'badge b-' + (l.match_kind === 'tam' ? 'birebir' : l.match_kind === 'eksik' ? 'belirsiz' : l.match_kind === 'katalog_disi' ? 'muadil' : l.match_kind)}>${TUR[l.match_kind]}</span>
       ${an?.aile_ad && html`<span class="small muted">${an.aile_ad}</span>`}
       ${a && html`<span class="small" title="Talepte belirtilen teknik özelliklerden kaçı bu üründe kaynakla doğrulandı">${a.dogrulanan}/${a.talep_ozellik_sayisi} özellik doğrulandı</span>`}
       ${l.page && html`<span class="small muted">PDF s. ${l.page}</span>`}
@@ -240,7 +242,16 @@ function Satir({ l, r, kilit, onKarar }) {
         ${an?.kodlar?.dis?.length > 0 && html`<div class="small muted">Harici model kodu: ${an.kodlar.dis.map(k => html`<span class="code">${k}</span> `)}</div>`}
       </section>
       <section class="onr">
-        <h4>Önerilen katalog ürünü</h4>
+        ${an?.katalog_disi && html`<div class="kdisi" data-katalog-disi>
+          <h4>Katalog dışı orijinal ürün</h4>
+          <div><span class="code">${an.katalog_disi.kod}</span> <b>${an.orijinal_marka || 'BOSHI / BOZZYS'}</b> · ${an.katalog_disi.baslik}</div>
+          <div class="small muted">Sitemizde ayrı ürün sayfası yok. ${an.katalog_disi.kaynaklar.map(k => html`<a href=${k.url} target="_blank" rel="noopener" style="margin-right:8px">${k.tur}</a>`)}</div>
+          ${an.katalog_disi.karsilastirma?.length > 0 && html`<table class="oztab"><thead><tr><th>Özellik</th><th>Talep</th><th>Üretici bilgisi</th><th></th></tr></thead><tbody>
+            ${an.katalog_disi.karsilastirma.map(x => html`<tr class=${KD_DURUM[x.durum]?.[1] || 'q'}><td>${x.ad}</td><td>${x.talep}</td><td>${x.urun}${x.kaynak && html`<div class="kay">${x.kaynak}</div>`}</td><td class="ic-d">${KD_DURUM[x.durum]?.[0] || '?'}</td></tr>`)}</tbody></table>`}
+          ${an.katalog_disi.surum_farki?.length > 0 && html`<div class="small" style="color:var(--warn);margin-top:6px">${an.katalog_disi.surum_farki.map(f => html`<div>Üretici bilgisi farklı — ${OZAD[f.ozellik] || f.ozellik}: 2015 kataloğu ${f.eski}, güncel web ${f.guncel}</div>`)}</div>`}
+          <div class="small muted" style="margin-top:6px">Fiyat, stok, teslim süresi ve sertifika tedarikçiden teyit edilmeden teklif verilmez. Aşağıdaki katalog ürünleri yalnızca muadil adayıdır.</div>
+        </div>`}
+        <h4>${an?.katalog_disi ? 'Katalogdaki muadil adaylar' : 'Önerilen katalog ürünü'}</h4>
         ${a ? html`<div class="row" style="gap:10px;align-items:flex-start">
             <img class="kimg" src=${a.gorsel} alt="" loading="lazy" />
             <div style="min-width:0;flex:1"><span class="code">${a.kod}</span> <span class=${'badge ' + ADAY_DURUM[a.durum][1]}>${ADAY_DURUM[a.durum][0]}</span>
@@ -272,12 +283,24 @@ function Satir({ l, r, kilit, onKarar }) {
           ${uyumluOnay && html`<button class="btn ok s" onClick=${() => karar('onaylandi', l.suggestion)}>${I.tamam} ${l.match_kind === 'birebir' ? 'Birebir onayla' : 'Uyumlu olarak onayla'}</button>`}
           ${a && !uyumluOnay && html`${farkVar && html`<label class="chk small"><input type="checkbox" checked=${kontrol} onChange=${e => setKontrol(e.target.checked)} /> Farkları ve eksikleri kontrol ettim</label>`}
             <button class="btn s mu" disabled=${farkVar && !kontrol} onClick=${() => karar('muadil_onaylandi')}>Muadil olarak onayla</button>`}
+          ${an?.katalog_disi && html`<button class="btn s" title="Yönetici kararı: sitemizde olmayan orijinal ürünü teklife al" onClick=${() => karar('katalog_disi', an.katalog_disi.kod)}>Orijinal ürünü teklife al (${an.katalog_disi.kod})</button>`}
           <button class="btn s" onClick=${() => setKat(true)}>${I.ara} Katalogdan seç</button>
           <button class="btn g s" onClick=${() => karar('haric')}>Teklife alma</button>
         </div>`}
     </div>
     ${kat && html`<${KatalogSecici} baslangic=${l.req_code || ''} onClose=${() => setKat(false)} onSec=${code => { setKat(false); setSec(code); karar('manuel', code); }} />`}
   </div>`;
+}
+
+// Talep belgesinden okunan ürün dışı bilgiler
+function BelgeBilgisi({ b }) {
+  const sat = (l, v) => v ? html`<dt>${l}</dt><dd>${v}</dd>` : null;
+  return html`<div class="card" data-belge><div class="hd"><h2>Talep bilgileri</h2></div><div class="bd small">
+    <dl class="dl">${sat('Talep no', b.talep_no && html`<b>${b.talep_no}</b>`)}${sat('Firma', b.firma)}${sat('Unvan', b.unvan)}${sat('Tarih', b.tarih)}${sat('Temsilci', b.temsilci)}${sat('E-posta', b.eposta)}${sat('Telefon', b.telefon)}${sat('Yanıt süresi', b.yanit_suresi && html`<span style="color:var(--warn)">${b.yanit_suresi}</span>`)}</dl>
+    ${b.orijinal?.istendi && html`<div class="warn" style="margin-top:8px">${I.uyari}<span><b>Yalnızca orijinal / birebir ürün${b.orijinal.marka ? ` (${b.orijinal.marka})` : ''}.</b> ${b.orijinal.gerekce.join('; ')}. Muadil, eşdeğerlik, stok ve sertifika için yönetici onayı gerekir.</span></div>`}
+    ${b.standartlar?.length > 0 && html`<div style="margin-top:6px">İstenen standart: ${b.standartlar.join(', ')} <span class="muted">(belge teyidi gerekir)</span></div>`}
+    ${b.istenenler?.length > 0 && html`<div style="margin-top:6px"><b>Müşterinin teklifte istediği bilgiler:</b><ul style="margin:4px 0 0;padding-left:18px">${b.istenenler.map(k => html`<li>${ISTEK_AD[k] || k}</li>`)}</ul></div>`}
+  </div></div>`;
 }
 
 export function TalepSayfasi({ id }) {
@@ -305,7 +328,7 @@ export function TalepSayfasi({ id }) {
     try { const x = await api('request.toQuote', { body: { id: r.id, currency: para } }); toast(`${x.aktarilan} kalem teklife aktarıldı`, 'ok'); go('/teklif/' + x.quote_id); }
     catch (e) { hataGoster(e); } finally { setBusy(false); }
   };
-  const GRUP = { tam: ['birebir', 'tam'], muadil: ['muadil'], eksik: ['eksik', 'belirsiz'], yok: ['yok'] };
+  const GRUP = { tam: ['birebir', 'tam'], muadil: ['muadil'], eksik: ['eksik', 'belirsiz'], yok: ['yok'], kd: ['katalog_disi'] };
   const lines = r.lines.filter(l => !filtre || (filtre === 'bekliyor' ? l.decision === 'bekliyor' : GRUP[filtre].includes(l.match_kind)));
   const adetToplam = r.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0);
   const adetsiz = r.lines.filter(l => l.qty == null).length;
@@ -316,7 +339,7 @@ export function TalepSayfasi({ id }) {
     <div class="split">
       <div>
         <div class="row wrap mb">
-          ${[['', `Tümü (${r.lines.length})`], ['bekliyor', `Karar bekleyen (${bekleyen})`], ['tam', `Tam uyumlu (${say('birebir', 'tam')})`], ['muadil', `Muadil (${say('muadil')})`], ['eksik', `Eksik bilgi (${say('eksik', 'belirsiz')})`], ['yok', `Eşleşme yok (${say('yok')})`]]
+          ${[['', `Tümü (${r.lines.length})`], ['bekliyor', `Karar bekleyen (${bekleyen})`], ['tam', `Tam uyumlu (${say('birebir', 'tam')})`], ['muadil', `Muadil (${say('muadil')})`], ['eksik', `Eksik bilgi (${say('eksik', 'belirsiz')})`], ['yok', `Eşleşme yok (${say('yok')})`], ...(say('katalog_disi') ? [['kd', `Katalog dışı orijinal (${say('katalog_disi')})`]] : [])]
             .map(([k, l]) => html`<button class=${'chip' + (filtre === k ? ' on' : '')} onClick=${() => setFiltre(k)}>${l}</button>`)}
         </div>
         ${(r.notes || []).map(n => html`<div class="tag-ro">${I.uyari}<span>${n}</span></div>`)}
@@ -324,6 +347,7 @@ export function TalepSayfasi({ id }) {
         ${!lines.length && html`<div class="card"><${Bos} title="Bu filtrede satır yok" /></div>`}
       </div>
       <div class="stick">
+        ${r.doc_info && Object.keys(r.doc_info).length > 0 && html`<${BelgeBilgisi} b=${r.doc_info} />`}
         <div class="card"><div class="hd"><h2>Özet</h2></div><div class="bd frow">
           ${kilit ? html`<div><span class="lbl">Müşteri</span><div><b>${r.company}</b></div></div>` : html`<${MusteriSec} value=${r.customer_id ? { id: r.customer_id, company: r.company } : null} onChange=${musteri} />`}
           <dl class="dl"><dt>Okuma yöntemi</dt><dd>${r.method || '—'}</dd><dt>Kalem</dt><dd>${r.lines.length}</dd><dt>Toplam adet</dt><dd>${String(adetToplam).replace('.', ',')}${adetsiz ? html` <span style="color:var(--warn)">(${adetsiz} kalem adetsiz)</span>` : ''}</dd>

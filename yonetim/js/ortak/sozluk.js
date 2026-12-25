@@ -9,9 +9,9 @@ export const norm = s => String(s || '')
 // Ürün aileleri. "kat": katalog kategorisi; "re": talepte aileyi gösteren ifadeler (güçlü → zayıf).
 export const AILELER = {
   asma: { ad: 'Emniyet asma kilidi', kat: 'Emniyet Asma Kilitler',
-    tr: ['emniyet asma kilidi', 'asma kilit', 'eked asma kilit', 'loto asma kilit', 'kisisel kilit', 'emniyet kilidi'],
+    tr: ['emniyet asma kilidi', 'asma kilit', 'eked asma kilit', 'loto asma kilit', 'kisisel kilit', 'emniyet kilidi', 'güvenlik kilidi'],
     en: ['safety padlock', 'lockout padlock', 'loto padlock', 'padlock'],
-    re: [/(emniyet |eked |loto |guvenlik |kisisel )?asma ?kili[td]|padlock|emniyet kilidi|kisisel kilit/] },
+    re: [/(emniyet |eked |loto |guvenlik |kisisel )?asma ?kili[td]|padlock|emniyet kilidi|kisisel kilit|guvenlik kilidi|loto kilidi|safety lock\b/] },
   salter: { ad: 'Şalter / sigorta kilidi', kat: 'Şalter ve Sigorta Kilitleri',
     tr: ['şalter kilidi', 'sigorta kilidi', 'devre kesici kilidi', 'minyatür şalter kilitleme', 'otomat kilidi'],
     en: ['circuit breaker lockout', 'mcb lockout', 'mccb lockout', 'breaker lock'],

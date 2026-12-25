@@ -72,6 +72,7 @@ function cikar(metin, aile, url, { baslik = null, paylasimli = false } = {}) {
 
 // Bir ürün kaydına üretici bilgisini uygular (kayıt yerinde güncellenir)
 export function ureticiUygula(k, { aileTespit, profil }) {
+  const PROFIL0 = () => profil || {};
   const kodlar = [k.kod, ...k.varyantlar.map(v => v.kod)];
   // aile kodu (BD-K45/K46) ise parçaları ayrı ara
   const anaKodlar = k.aile_kodu ? k.kod.replace(/\s*serisi$/i, '').split('/').map(p => p.trim()).filter(Boolean).map(p => (/^BD-/i.test(p) ? p : `BD-${p}`)) : [k.kod];
@@ -82,6 +83,17 @@ export function ureticiUygula(k, { aileTespit, profil }) {
   const supheli = tum.filter(r => !uygun.includes(r)).map(r => ({ kaynak: r.kaynak, baslik: r.baslik }));
   const ozet = { kaynaklar: uygun.map(r => ({ url: r.kaynak, baslik: r.baslik, xh: r.xh })), supheli, eklenen: [], uyusan: [], fark: [], varyant: [], oneriler: [] };
   k.uretici = ozet;
+  ozet.surum_farki = eskiGuncelFark(k.kod, k.aile);
+  // eski (2015) katalogdaki açık bilgiler: ürün sayfasında yoksa, sürümler arasında çelişmiyorsa eklenir (onay bekler)
+  const ek = eskiYukle().idx.get(kodAnahtar(bazKod(k.kod)));
+  if (ek && !k.varyantlar.length) {
+    const izinli0 = new Set([...(PROFIL0(k)).kritik || [], ...(PROFIL0(k)).diger || []]);
+    for (const [key, val] of Object.entries(ek.ozellik)) {
+      if (k.ozellik[key] || !izinli0.has(key) || ozet.surum_farki.some(f => f.ozellik === key)) continue;
+      k.ozellik[key] = { deger: val, kaynak: [{ alan: ESKI_ALAN, ham: ek.ham, url: eskiYukle().url }], uretici: true };
+      ozet.eklenen.push(key);
+    }
+  }
   if (!uygun.length) return k;
   const izinli = new Set([...(profil.kritik || []), ...(profil.varyant || []), ...(profil.diger || [])]);
   const varyantaOzgu = new Set(k.varyantlar.flatMap(v => Object.keys(v.ozellik || {})));
@@ -153,3 +165,51 @@ function kapsar(key, a, b) {
 }
 
 export function ureticiOzet() { const d = yukle(); return { uretici: d.uretici, alindi: d.alindi, sayfa: d.kayitlar.length }; }
+
+// ---- Üreticinin eski (2015 PDF) kataloğu: sitemizde olmayan orijinal ürünler ve eski / güncel bilgi farkları
+let eski = null;
+function eskiYukle() {
+  if (eski) return eski;
+  let d = { kayitlar: [] };
+  try { d = JSON.parse(fs.readFileSync(new URL('./uretici-eski.json', import.meta.url), 'utf8')); } catch { /* yoksa eski katalog karşılaştırması yapılmaz */ }
+  eski = { ...d, idx: new Map(d.kayitlar.map(r => [kodAnahtar(r.kod), r])) };
+  return eski;
+}
+const ESKI_ALAN = 'Üretici kataloğu (2015, PDF)';
+
+// eski katalog kaydı ile güncel web sayfası arasındaki farklar
+function surumFarki(r, aile) {
+  const { idx } = yukle();
+  const web = (idx.get(kodAnahtar(r.kod)) || idx.get(kodAnahtar(r.seri || '')) || [])[0];
+  if (!web) return { web: null, farklar: [] };
+  const g = cikar(web.ozet || '', aile, web.kaynak, { baslik: web.baslik, paylasimli: false });
+  const farklar = [];
+  for (const [k, v] of Object.entries(r.ozellik)) {
+    if (!g[k] || k === 'renk') continue;
+    const a = degerYaz(k, { deger: v }), b = degerYaz(k, g[k]);
+    if (a !== b && !kapsar(k, v, g[k].deger)) farklar.push({ ozellik: k, eski: a, guncel: b, eski_ham: r.ham, guncel_ham: g[k].kaynak[0]?.ham, url: web.kaynak });
+  }
+  return { web, farklar };
+}
+
+// Katalogumuzda (sitede) olmayan bir BD kodu üreticide var mı?
+export function katalogDisiBul(kod, aileTespit) {
+  const e = eskiYukle().idx.get(kodAnahtar(kod));
+  const web = kayitlariBul(kod).filter(r => r.kodlar.some(c => kodAnahtar(c) === kodAnahtar(kod)));
+  if (!e && !web.length) return null;
+  const aile = aileTespit(`${e?.baslik || ''} ${web[0]?.baslik || ''} padlock`.trim()).aile || 'asma';
+  const ozellik = {};
+  if (e) for (const [k, v] of Object.entries(e.ozellik)) ozellik[k] = { deger: v, kaynak: [{ alan: ESKI_ALAN, ham: e.ham, url: eskiYukle().url }] };
+  else Object.assign(ozellik, cikar(web[0].ozet || '', aile, web[0].kaynak, { baslik: web[0].baslik }));
+  const sf = e ? surumFarki(e, aile) : { web: web[0], farklar: [] };
+  const kaynaklar = [];
+  if (e) kaynaklar.push({ tur: ESKI_ALAN, url: eskiYukle().url, baslik: e.baslik });
+  if (sf.web) kaynaklar.push({ tur: 'Üretici web sayfası (güncel)', url: sf.web.kaynak, baslik: `${sf.web.xh} — ${sf.web.baslik}` });
+  return { kod: kod.toUpperCase(), baslik: e?.baslik || web[0].baslik, aile, ozellik, kaynaklar, surum_farki: sf.farklar };
+}
+
+// Katalogdaki bir ürün için eski katalog ile güncel web bilgisi farkı (varsa)
+export function eskiGuncelFark(kod, aile) {
+  const e = eskiYukle().idx.get(kodAnahtar(bazKod(kod)));
+  return e ? surumFarki(e, aile).farklar : [];
+}

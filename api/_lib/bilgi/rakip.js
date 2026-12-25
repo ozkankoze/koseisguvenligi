@@ -8,7 +8,7 @@ import { norm } from './sozluk.js';
 export const MARKALAR = [
   ['Master Lock', /\bmaster ?lock\b/], ['Brady', /\bbrady\b/], ['ABUS', /\babus\b/], ['Zing', /\bzing\b/], ['Panduit', /\bpanduit\b/],
   ['American Lock', /\bamerican lock\b/], ['Honeywell', /\bhoneywell\b/], ['Schneider', /\bschneider\b/], ['LSP (model kodu öneki)', /\blsp-/],
-  ['Kenaz', /\bkenaz\b/], ['Loto Safety', /\bloto ?safety\b/], ['Bozzys / Boshi', /\bbozzys\b|\bboshi\b/],
+  ['Kenaz', /\bkenaz\b/], ['Loto Safety', /\bloto ?safety\b/]
 ];
 
 const RENK_KOD = { RED: 'kirmizi', YLW: 'sari', BLU: 'mavi', GRN: 'yesil', BLK: 'siyah', WHT: 'beyaz', ORJ: 'turuncu', PRP: 'mor', TEA: 'turkuaz' };

@@ -62,10 +62,15 @@ export async function teklifPdfTanimi(t, ayar) {
       .map(s => `${s.k}: ${s.v.length > 60 ? s.v.slice(0, 58).trim() + '…' : s.v}`).join('  ·  ');
     if (specs.length > 150) specs = specs.slice(0, 148).trim() + '…';
     const urun = [
-      { text: [{ text: it.product_code, bold: true, color: INK }, it.match_type === 'muadil' ? { text: '   MUADİL ÖNERİ', bold: true, color: '#A35D00', fontSize: 6.5 } : ''], fontSize: 8 },
+      { text: [{ text: it.product_code, bold: true, color: INK }, it.match_type === 'muadil' ? { text: '   MUADİL ÖNERİ', bold: true, color: '#A35D00', fontSize: 6.5 } : it.match_type === 'katalog_disi' ? { text: '   ORİJİNAL ÜRÜN (TEDARİK)', bold: true, color: '#A35D00', fontSize: 6.5 } : ''], fontSize: 8 },
       { text: it.product_name, fontSize: 8.5, margin: [0, 0.5, 0, 0] },
     ];
     if (specs) urun.push({ text: specs, fontSize: 6.8, color: MUT, margin: [0, 1.5, 0, 0], lineHeight: 1.1 });
+    // isteğe bağlı ihracat bilgileri: ağırlık, ebat, minimum sipariş, teknik belge
+    const sayi = v => Number(String(v ?? '').replace(/\./g, (m, i, str) => (str.includes(',') ? '' : '.')).replace(',', '.'));
+    const ek = [sayi(it.weight_kg) > 0 && `Ağırlık: ${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 }).format(sayi(it.weight_kg))} kg`, it.dimensions && `Ebat: ${it.dimensions}`,
+      sayi(it.moq) > 0 && `Min. sipariş: ${adetYaz(sayi(it.moq))} ${it.unit || 'Adet'}`, it.doc_name && `Teknik belge: ${it.doc_name}`].filter(Boolean).join('  ·  ');
+    if (ek) urun.push({ text: ek, fontSize: 6.8, color: MUT, margin: [0, 1.5, 0, 0] });
     if (it.note) urun.push({ text: it.note, fontSize: 6.8, color: '#A35D00', italics: true, margin: [0, 1.5, 0, 0] });
     const st = it.stock_status || 'teyit';
     const stok = [STOK_PDF[st] || STOK_PDF.teyit, it.lead_time].filter(Boolean).join('\n');
@@ -92,6 +97,8 @@ export async function teklifPdfTanimi(t, ayar) {
   const ts = (l, v, o = {}) => toplamSatir.push([{ text: l, color: o.c || MUT, bold: o.b, fontSize: o.fs || 8.5 }, { text: v, alignment: 'right', bold: o.b, fontSize: o.fs || 8.5, color: o.c || INK, noWrap: true }]);
   if (sonuc.satirIskonto) { ts('Brüt toplam', paraYaz(sonuc.satirToplam + sonuc.satirIskonto, para)); ts('Satır iskontoları', '−' + paraYaz(sonuc.satirIskonto, para)); }
   if (sonuc.genelIskonto) { ts('Ara toplam', paraYaz(sonuc.satirToplam, para)); ts(`Genel iskonto (${yuzde(t.discount_pct)})`, '−' + paraYaz(sonuc.genelIskonto, para)); }
+  if (sonuc.bayiIskonto) ts(`Bayi / tedarikçi indirimi (${yuzde(t.dealer_discount_pct)})`, '−' + paraYaz(sonuc.bayiIskonto, para));
+  if (sonuc.nakliye) ts('Nakliye ücreti', paraYaz(sonuc.nakliye, para));
   if (dahil) {
     ts('KDV hariç tutar', paraYaz(sonuc.matrah, para));
     ts(`KDV (${kdvOran}, fiyatlara dahil)`, paraYaz(sonuc.kdv, para));
@@ -129,6 +136,7 @@ export async function teklifPdfTanimi(t, ayar) {
           { margin: [0, 4, 0, 0], alignment: 'right', table: { widths: ['*', 'auto'], body: [
             [{ text: 'Teklif no', color: MUT, fontSize: 8, alignment: 'right' }, { text: no, bold: true, fontSize: 9 }],
             [{ text: 'Teklif tarihi', color: MUT, fontSize: 8, alignment: 'right' }, { text: tarihYaz(t.quote_date), fontSize: 9 }],
+            ...(t.customer_ref ? [[{ text: 'Talep referansınız', color: MUT, fontSize: 8, alignment: 'right' }, { text: t.customer_ref, fontSize: 9, bold: true }]] : []),
             [{ text: 'Geçerlilik', color: MUT, fontSize: 8, alignment: 'right' }, { text: tarihYaz(t.valid_until), fontSize: 9, bold: true, color: RED }],
           ] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 1, paddingBottom: () => 1, paddingLeft: () => 6, paddingRight: () => 0 } },
         ] },
