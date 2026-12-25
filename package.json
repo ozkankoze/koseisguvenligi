@@ -7,9 +7,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "katalog": "python3 tools/yonetim_katalog.py",
     "dev": "node tools/dev-server.mjs",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "katalog:kontrol": "node tools/katalog-kontrol.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "^4.10.38",

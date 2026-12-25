@@ -1,22 +1,26 @@
-// Tarayıcı tarafı katalog: mevcut 347 ürün + varyant kodları (yonetim/data/katalog.json)
-import { norm } from './ui.js';
+// Tarayıcı tarafı katalog: sunucu, yayındaki ürün sayfalarından üretir (otomatik senkron).
+import { api, norm } from './ui.js';
 
 let yuk = null;
 export function katalogYukle() {
   if (!yuk) {
-    yuk = fetch('/yonetim/data/katalog.json', { credentials: 'same-origin' }).then(r => r.json()).then(d => {
+    yuk = api('katalog').then(d => {
       const list = [];
       for (const it of d.items) {
-        const base = { item: it, img: it.img, name: it.name, cat: it.cat };
-        list.push({ ...base, code: it.code, variant: false });
-        for (const v of it.variants) list.push({ ...base, code: v, variant: true });
+        const base = { item: it, name: it.name, cat: it.cat };
+        list.push({ ...base, code: it.code, img: it.img, variant: false });
+        for (const v of it.variants) list.push({ ...base, code: v, img: it.variantImgs?.[v] || it.img, variant: true });
       }
       for (const e of list) {
         e._k = norm(e.code).replace(/[^a-z0-9]/g, '');
         e._t = norm(`${e.code} ${e.name} ${e.cat} ${e.item.type}`);
       }
       const byKey = new Map(list.map(e => [e._k, e]));
-      return { items: d.items, list, byKey };
+      // Görsel seçici için tekil görsel listesi
+      const gorseller = [];
+      const gor = new Set();
+      for (const e of list) if (e.img && !gor.has(e.img)) { gor.add(e.img); gorseller.push({ img: e.img, code: e.code, name: e.name, _t: e._t }); }
+      return { items: d.items, list, byKey, gorseller, version: d.version };
     }).catch(e => { yuk = null; throw e; });
   }
   return yuk;

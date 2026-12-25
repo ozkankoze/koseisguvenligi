@@ -1,6 +1,6 @@
 import {
   html, useState, useEffect, useMemo, api, useApi, Sayfa, Yukleniyor, Hata, Durum, Modal, Alan, Bos, I, go, toast, hataGoster,
-  tarihYaz, zamanYaz, debounce, onayla,
+  tarihYaz, zamanYaz, debounce, onayla, TarihGirdi,
 } from './ui.js';
 import { paraYaz, DURUM_AD } from './hesap.js';
 
@@ -33,7 +33,7 @@ export function MusteriFormu({ ilk, onSaved, onClose }) {
         <${Alan} label="E-posta" err=${err.email}>${inp('email', 'email')}</${Alan}>
         <${Alan} label="Vergi numarası" err=${err.tax_no}>${inp('tax_no', 'text', { inputmode: 'numeric' })}</${Alan}>
         <${Alan} label="Vergi dairesi" err=${err.tax_office}>${inp('tax_office')}</${Alan}>
-        <${Alan} label="Takip tarihi" err=${err.follow_up_date}>${inp('follow_up_date', 'date')}</${Alan}>
+        <${Alan} label="Takip tarihi" err=${err.follow_up_date}><${TarihGirdi} label="Takip tarihi" value=${f.follow_up_date || ''} onChange=${v => set({ ...f, follow_up_date: v })} /></${Alan}>
       </div>
       <${Alan} label="Firma adresi" err=${err.address}><textarea class="in" style="min-height:60px" value=${f.address || ''} onInput=${e => set({ ...f, address: e.target.value })}></textarea></${Alan}>
       <${Alan} label="Müşteri notları" err=${err.notes}><textarea class="in" value=${f.notes || ''} onInput=${e => set({ ...f, notes: e.target.value })}></textarea></${Alan}>

@@ -48,7 +48,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -213,13 +213,57 @@ CREATE INDEX IF NOT EXISTS audit_at ON audit_log(at DESC);
 
 CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS counters (name text PRIMARY KEY, value int NOT NULL);
+
+-- V1.1: teklif sürümüne sabitlenen görseller (içerik özetine göre tekil)
+CREATE TABLE IF NOT EXISTS images (
+  id serial PRIMARY KEY,
+  sha256 text NOT NULL UNIQUE,
+  mime text NOT NULL CHECK (mime IN ('image/webp','image/jpeg','image/png')),
+  size int NOT NULL,
+  data bytea NOT NULL,
+  source text,
+  created_by int,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS image_id int REFERENCES images(id);
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS edited boolean NOT NULL DEFAULT false;
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS stock_checked_at timestamptz;
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS stock_checked_by text;
+UPDATE quote_items SET stock_status='teyit' WHERE stock_status IS NULL OR stock_status NOT IN ('teyit','stokta','kismi','siparis');
+ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS ocr boolean NOT NULL DEFAULT false;
+
+-- V1.1: veritabanı içi yedekler (sıkıştırılmış JSON)
+CREATE TABLE IF NOT EXISTS backups (
+  id serial PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('otomatik','elle','geri_yukleme_oncesi')),
+  size int NOT NULL,
+  counts jsonb NOT NULL DEFAULT '{}',
+  data bytea NOT NULL,
+  created_by int,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 `;
+
+// Test / üretim ayrımı: veritabanı ilk kullanıldığı ortamla etiketlenir. Önizleme (test) dağıtımı üretim
+// veritabanına ya da üretim dağıtımı test veritabanına bağlanırsa panel çalışmayı reddeder.
+export const beklenenOrtam = () => (process.env.VERCEL_ENV === 'production' ? 'uretim' : 'test');
+export async function ortamKontrol() {
+  const ist = beklenenOrtam();
+  await q(`INSERT INTO meta(key,value) VALUES('ortam',$1) ON CONFLICT (key) DO NOTHING`, [JSON.stringify(ist)]);
+  const r = await one(`SELECT value FROM meta WHERE key='ortam'`);
+  if (r.value !== ist) {
+    throw Object.assign(new Error(`Veritabanı "${r.value}" ortamına ait; bu dağıtım "${ist}" ortamı.`), { status: 503, ortam: true });
+  }
+}
+export async function veritabaniOrtami() { return (await one(`SELECT value FROM meta WHERE key='ortam'`))?.value || null; }
 
 let migrated = null;
 export function migrate() {
   if (!migrated) {
     migrated = (async () => {
       await q(SCHEMA);
+      await ortamKontrol();
       await q(`INSERT INTO meta(key,value) VALUES('schema_version',$1)
                ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [JSON.stringify(SCHEMA_VERSION)]);
     })().catch(e => { migrated = null; throw e; });

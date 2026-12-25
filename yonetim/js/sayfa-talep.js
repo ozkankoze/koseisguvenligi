@@ -16,17 +16,22 @@ export function Talepler() {
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const inp = useRef();
-  const gonder = async body => {
+  const [ocrDosya, setOcrDosya] = useState(null);
+  const gonder = async (body, ocrIcin) => {
     setBusy(true);
     try { const r = await api('request.upload', { body: { ...body, customer_id: musteri?.id } }); toast('Liste analiz edildi', 'ok'); go('/talep/' + r.id); }
-    catch (e) { hataGoster(e); } finally { setBusy(false); }
+    catch (e) {
+      // Metni olmayan (taranmış) PDF: yerel OCR öner
+      if (e.status === 422 && ocrIcin && /taranmış|okunabilir metin/i.test(e.message)) setOcrDosya(ocrIcin);
+      else hataGoster(e);
+    } finally { setBusy(false); }
   };
   const dosya = async f => {
     if (!f) return;
     if (f.size > MAX) return toast('Dosya 3,4 MB sınırını aşıyor.', 'err');
-    if (!/\.(pdf|xlsx|csv|txt|tsv|xls)$/i.test(f.name)) return toast('Desteklenen dosyalar: PDF, XLSX, CSV', 'err');
-    const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
-    gonder({ filename: f.name, data: b64 });
+    if (/\.(jpe?g|png|webp)$/i.test(f.name)) return setOcrDosya(f); // fotoğraf / tarama görseli
+    if (!/\.(pdf|xlsx|csv|txt|tsv|xls)$/i.test(f.name)) return toast('Desteklenen dosyalar: PDF, XLSX, CSV, JPEG/PNG (OCR)', 'err');
+    gonder({ filename: f.name, data: await b64Oku(f) }, /\.pdf$/i.test(f.name) ? f : null);
   };
   return html`<${Sayfa} title="Talep analizi" crumb="PDF / Excel talep listelerinden teklif">
     <div class="split">
@@ -39,12 +44,15 @@ export function Talepler() {
               onDragOver=${e => { e.preventDefault(); setDrag(true); }} onDragLeave=${() => setDrag(false)}
               onDrop=${e => { e.preventDefault(); setDrag(false); dosya(e.dataTransfer.files[0]); }}>
               ${I.talep}<b>${busy ? 'Analiz ediliyor…' : 'PDF veya Excel dosyasını bırakın ya da seçin'}</b>
-              <span class="small muted">PDF (metin içeren), XLSX, CSV · en fazla 3,4 MB</span>
-              <input ref=${inp} type="file" hidden accept=".pdf,.xlsx,.csv,.txt,.tsv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange=${e => { dosya(e.target.files[0]); e.target.value = ''; }} />
+              <span class="small muted">PDF, XLSX, CSV · taranmış PDF ve fotoğraflar yerel OCR ile · en fazla 3,4 MB</span>
+              <input ref=${inp} type="file" hidden accept=".pdf,.xlsx,.csv,.txt,.tsv,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/jpeg,image/png,image/webp" onChange=${e => { dosya(e.target.files[0]); e.target.value = ''; }} />
             </div>`
           : html`<${Alan} label="Talep metni" hint="E-postadan veya mesajdan kopyalayın; her ürün ayrı satırda olsun."><textarea class="in" style="min-height:180px" value=${txt} onInput=${e => setTxt(e.target.value)}
               placeholder=${'BD-G01-RED kırmızı emniyet asma kilidi  10 adet\nKüresel vana kilidi DN50  4 adet'}></textarea></${Alan}>
             <div><button class="btn p" disabled=${busy || !txt.trim()} onClick=${() => gonder({ text: txt, title: 'Yapıştırılan talep' })}>Analiz et</button></div>`}
+          ${ocrDosya && html`<${OcrModal} file=${ocrDosya} onClose=${() => setOcrDosya(null)} onGonder=${async (text, f) => {
+            setOcrDosya(null); gonder({ text, ocr: true, title: f.name + ' (OCR)', filename: f.name, data: await b64Oku(f) });
+          }} />`}
           <div class="small muted">Eşleştirme kural tabanlıdır (ürün kodu, ürün tipi, ölçü, malzeme, renk); harici veya ücretli yapay zekâ servisi kullanılmaz.
             Hiçbir satır onayınız olmadan teklife aktarılmaz.</div>
         </div></div>
@@ -70,6 +78,45 @@ export function Talepler() {
     </div>
   </${Sayfa}>`;
 }
+
+const b64Oku = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+
+// Taranmış belge: tarayıcıda yerel OCR, sonuç kullanıcı kontrolünden geçmeden analize gönderilmez
+function OcrModal({ file, onClose, onGonder }) {
+  const [durum, setDurum] = useState('');
+  const [sonuc, setSonuc] = useState(null);
+  const [metin, setMetin] = useState('');
+  const [kontrol, setKontrol] = useState(false);
+  const [hata, setHata] = useState(null);
+  const basla = async () => {
+    setHata(null); setDurum('OCR hazırlanıyor…');
+    try {
+      const { ocrOku } = await import('./ocr.js');
+      const r = await ocrOku(file, setDurum);
+      setSonuc(r); setMetin(r.sayfalar.map(s => s.metin).join('\n')); setDurum('');
+    } catch (e) { setHata(e.message || 'OCR çalıştırılamadı'); setDurum(''); }
+  };
+  const guven = sonuc ? Math.round(sonuc.sayfalar.reduce((a, s) => a + s.guven, 0) / sonuc.sayfalar.length) : 0;
+  return html`<${Modal} wide title=${`Yerel OCR · ${file.name}`} onClose=${onClose}
+    footer=${sonuc ? html`<label class="chk" style="margin-right:auto"><input type="checkbox" checked=${kontrol} onChange=${e => setKontrol(e.target.checked)} data-ocr-kontrol /> Okunan metni belgeyle karşılaştırdım ve düzelttim</label>
+      <button class="btn" onClick=${onClose}>Vazgeç</button><button class="btn p" disabled=${!kontrol || !metin.trim()} onClick=${() => onGonder(metin, file)}>Analize gönder</button>`
+      : html`<button class="btn" onClick=${onClose}>Vazgeç</button><button class="btn p" disabled=${!!durum} onClick=${basla}>${durum ? 'Okunuyor…' : 'Yerel OCR ile oku'}</button>`}>
+    ${!sonuc ? html`<div class="frow">
+      <p style="margin:0">Bu belgede seçilebilir metin yok (taranmış PDF veya fotoğraf). Metin, ücretli veya harici bir servis kullanılmadan <b>bu tarayıcıda</b> okunabilir.</p>
+      <ul class="small muted" style="margin:0;padding-left:18px"><li>İlk kullanımda OCR dosyaları (~6 MB) bir kez indirilir; sonraki kullanımlar daha hızlıdır.</li>
+        <li>En fazla ${MAKS_OCR} sayfa okunur. Kodlar ve adetler yanlış okunabilir; sonuç kesin veri sayılmaz.</li>
+        <li>Okunan metni belgeyle karşılaştırıp düzelttikten sonra analize gönderirsiniz; tüm satırlar ayrıca tek tek onay ister.</li></ul>
+      ${durum && html`<div class="tag-ro">${I.gecmis}<span data-ocr-durum>${durum}</span></div>`}
+      ${hata && html`<div class="ferr">${hata}</div>`}
+    </div>` : html`<div class="ocr">
+      <div class="ocr-img">${sonuc.sayfalar.map((s, i) => html`<img src=${s.gorsel} alt=${`Sayfa ${i + 1}`} />`)}</div>
+      <div class="frow">
+        <div class=${'tag-ro' + (guven >= 80 ? ' ok' : '')}>${I.uyari}<span>Ortalama okuma güveni %${guven}. ${guven < 80 ? 'Düşük güven: kodları ve adetleri özellikle kontrol edin.' : 'Yine de kodları ve adetleri kontrol edin.'}${sonuc.atlanan ? ` ${sonuc.atlanan} sayfa okunmadı.` : ''}</span></div>
+        <${Alan} label="Okunan metin (düzenleyebilirsiniz)" hint="Her ürün ayrı satırda olsun; gereksiz satırları silin."><textarea class="in mono" style="min-height:340px" value=${metin} onInput=${e => setMetin(e.target.value)} data-ocr-metin></textarea></${Alan}>
+      </div></div>`}
+  </${Modal}>`;
+}
+const MAKS_OCR = 10;
 
 function KatalogSecici({ onSec, onClose, baslangic }) {
   const [kat, setKat] = useState(null);
@@ -155,6 +202,7 @@ export function TalepSayfasi({ id }) {
   return html`<${Sayfa} title=${r.title || r.filename || 'Talep'} crumb=${html`<a href="#/talepler">Talep analizi</a> · ${zamanYaz(r.created_at)}`}
     actions=${html`${r.has_file && html`<a class="btn" href=${'/api/admin?r=request.file&id=' + r.id}>${I.indir} Orijinal dosya</a>`}
       ${r.quote_id && html`<a class="btn d" href=${'#/teklif/' + r.quote_id}>${I.teklif} Teklife git</a>`}`}>
+    ${r.ocr && html`<div class="tag-ro">${I.uyari}<span>Bu liste taranmış belgeden <b>yerel OCR</b> ile okundu. Kodlar ve adetler yanlış okunmuş olabilir; her satırı asıl belgeyle karşılaştırıp tek tek onaylayın. Toplu onay kapalıdır.</span></div>`}
     <div class="split">
       <div>
         <div class="row wrap mb">

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import pg from 'pg';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 
 const URL_ = process.env.TEST_DATABASE_URL;
 if (!URL_) { test('TEST_DATABASE_URL yok — API testleri atlandı', { skip: true }, () => {}); }
@@ -155,7 +157,7 @@ test('Hisar Makina: teklif doğru hesaplanır, katalog verisi ve görseller geli
   const t = ok(await yon.req('quote.save', { body: {
     customer_id: hisarMusteri.id, currency: 'USD', quote_date: '2026-12-25', valid_until: '2026-12-31', vat_rate: '20', vat_mode: 'haric',
     payment_terms: 'Peşin', shipping_terms: 'Alıcı ödemeli', delivery_terms: 'Sipariş onayına istinaden aynı gün kargo.',
-    items: HISAR.map(([product_code, qty, unit_price]) => ({ product_code, qty, unit_price, stock_status: 'Stokta', lead_time: 'Aynı gün kargo' })),
+    items: HISAR.map(([product_code, qty, unit_price]) => ({ product_code, qty, unit_price, stock_status: 'stokta', lead_time: 'Aynı gün kargo' })),
   } }));
   hisarTeklif = t;
   assert.match(t.number, /^TKL-2026-\d{4}$/);
@@ -349,15 +351,19 @@ test('işlem geçmişi tutulur', async () => {
 test('yedek al ve geri yükle (gidiş-dönüş)', async () => {
   const ex = await yon.req('backup.export', { params: { files: '1' } });
   assert.equal(ex.status, 200);
-  const data = ex.data;
-  assert.match(ex.headers.get('content-disposition'), /attachment/);
+  const data = JSON.parse(zlib.gunzipSync(ex.data).toString('utf8'));
+  assert.match(ex.headers.get('content-disposition'), /attachment; filename="kose-yonetim-yedek-\d+\.json\.gz"/);
+  assert.ok(data.tables.images.length >= 7, 'teklif görselleri yedekte');
   assert.equal(data.format, 'kose-yonetim-yedek');
   assert.ok(!JSON.stringify(data).includes('scrypt$'), 'şifre özetleri yedekte olmamalı');
   const sayi = Object.fromEntries(Object.entries(data.tables).map(([k, v]) => [k, v.length]));
   await raw.query(`DELETE FROM quote_items; DELETE FROM contact_log`);
   assert.equal((await yon.req('backup.import', { body: { data, confirm: 'evet' } })).status, 400);
-  const r = ok(await yon.req('backup.import', { body: { data, confirm: 'GERİ YÜKLE' } }));
-  for (const t of ['customers', 'quotes', 'quote_items', 'requests', 'request_lines', 'contact_log']) assert.equal(r.counts[t], sayi[t], t);
+  const r = ok(await yon.req('backup.import', { body: { gz: ex.data.toString('base64'), confirm: 'GERİ YÜKLE' } }));
+  for (const t of ['customers', 'quotes', 'quote_items', 'requests', 'request_lines', 'contact_log', 'images']) assert.equal(r.counts[t], sayi[t], t);
+  assert.ok(r.onceki_yedek, 'geri yüklemeden önce otomatik yedek alınır');
+  const img = await yon.req('image', { params: { id: ok(await yon.req('quote', { params: { id: hisarTeklif.id } })).items[0].image_id } });
+  assert.equal(img.status, 200, 'görsel geri yüklendi');
   const t = ok(await yon.req('quote', { params: { id: hisarTeklif.id } }));
   assert.equal(t.items.length, 7); assert.equal(t.totals.matrah, 8250);
   const f = await yon.req('request.file', { params: { id: 3 } }); assert.equal(f.status, 200);
@@ -373,5 +379,153 @@ test('API yanıtları güvenlik başlıkları taşır, ayrıntılı hata sızdı
   const bad = await fetch(`${base}?r=customer.save`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-kose-yonetim': '1', cookie: yon.cookie }, body: '{bozuk' });
   assert.equal(bad.status, 400);
   assert.equal((await yon.req('olmayan.rota')).status, 404);
+});
+
+// ---------------- V1.1 ----------------
+const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+const yeniTeklif = (items, extra = {}) => yon.req('quote.save', { body: { customer_id: hisarMusteri.id, currency: 'TRY', quote_date: '2026-12-25', valid_until: '2027-01-01', vat_rate: '20', vat_mode: 'haric', items, ...extra } });
+
+test('V1.1 hazırlık: satış kullanıcısı yeni şifresiyle giriş yapar', async () => { ok(await sat.login('satis@test.local', 'YeniGuclu2027')); });
+
+test('V1.1 katalog: ürün sayfalarından otomatik okunur (varyantlar dahil)', async () => {
+  const k = ok(await yon.req('katalog'));
+  assert.equal(k.count, 347); assert.equal(k.items.length, 347); assert.match(k.version, /^[0-9a-f]{16}$/);
+  assert.ok(k.items.find(i => i.code === 'BD-D24').variants.includes('BD-D24W'));
+  assert.ok(k.items.find(i => i.code === 'BD-K45/K46').variants.includes('BD-K46'));
+});
+
+test('V1.1 görsel teklif sürümüne sabitlenir; katalog görseli değişse de eski teklif değişmez', async () => {
+  const t = ok(await yon.req('quote', { params: { id: hisarTeklif.id } }));
+  for (const it of t.items) {
+    assert.ok(Number.isInteger(it.image_id), `${it.product_code} görseli sabitlenmedi`);
+    const g = await yon.req('image', { params: { id: it.image_id } });
+    assert.equal(g.status, 200); assert.equal(g.headers.get('content-type'), 'image/webp');
+    assert.equal(sha(g.data), sha(fs.readFileSync(new URL('..' + it.image, import.meta.url))), 'kopya dosyayla aynı');
+  }
+  // Katalogdaki görsel değişti (ör. BD-K01 görseli başka bir dosya oldu)
+  const kat = katalogMod.katalog();
+  const urun = kat.items.find(i => i.code === 'BD-K01');
+  const eskiImg = urun.img; urun.img = '/urunler/bd-d01.webp';
+  try {
+    const yeni = ok(await yeniTeklif([{ product_code: 'BD-K01', qty: 1, unit_price: '1' }]));
+    const eski = ok(await yon.req('quote', { params: { id: hisarTeklif.id } }));
+    const eskiK01 = await raw.query(`SELECT qi.image_id FROM quote_items qi JOIN quotes q ON q.id=qi.quote_id WHERE qi.product_code='BD-K01' AND q.id<>$1 ORDER BY qi.id LIMIT 1`, [yeni.id]);
+    assert.equal(yeni.items[0].image, '/urunler/bd-d01.webp');
+    if (eskiK01.rows[0]) assert.notEqual(eskiK01.rows[0].image_id, yeni.items[0].image_id, 'eski teklifin görseli korunur');
+    assert.ok(eski.items.every((it, i) => it.image_id === t.items[i].image_id));
+    // taslak yeniden kaydedilse bile sabit görsel korunur
+    const tekrar = ok(await yon.req('quote.save', { body: { ...yeni, items: yeni.items } }));
+    assert.equal(tekrar.items[0].image_id, yeni.items[0].image_id);
+    ok(await yon.req('quote.delete', { body: { id: yeni.id } }));
+  } finally { urun.img = eskiImg; }
+  // olmayan görsel 404, oturumsuz 401
+  assert.equal((await yon.req('image', { params: { id: 999999 } })).status, 404);
+  assert.equal((await new Istemci().req('image', { params: { id: t.items[0].image_id } })).status, 401);
+});
+
+test('V1.1 teklife özel ad, teknik açıklama ve görsel; ana katalog değişmez', async () => {
+  const png = fs.readFileSync(new URL('./fixtures/ornek-gorsel.png', import.meta.url));
+  const up = ok(await yon.req('image.upload', { body: { data: 'data:image/png;base64,' + png.toString('base64'), name: 'ozel.png' } }));
+  assert.ok(Number.isInteger(up.id));
+  assert.equal((await yon.req('image.upload', { body: { data: 'data:image/png;base64,' + Buffer.from('<svg/>').toString('base64') } })).status, 415, 'içerik gerçek görsel olmalı');
+  const katOnce = JSON.stringify(ok(await yon.req('katalog')).items.find(i => i.code === 'BD-D24'));
+  const t = ok(await yeniTeklif([
+    { product_code: 'BD-D24W', qty: 2, unit_price: '4', edited: true, product_name: 'Minyatür sigorta kilidi – beyaz', specs: [{ k: 'Renk', v: 'Beyaz' }, { k: 'Kilit deliği', v: 'Ø8,6 mm' }], image_id: up.id },
+    { product_code: 'BD-D24', qty: 1, unit_price: '4', edited: true, product_name: 'Görselsiz özel kalem', specs: [], image: null },
+    { product_code: 'BD-D01', qty: 1, unit_price: '2', edited: true, product_name: 'Katalog görseli seçilmiş', specs: [{ k: 'Not', v: 'x' }], image: '/urunler/bd-d02.webp' },
+  ]));
+  assert.equal(t.items[0].product_name, 'Minyatür sigorta kilidi – beyaz'); assert.equal(t.items[0].edited, true); assert.equal(t.items[0].image_id, up.id);
+  assert.deepEqual(t.items[0].specs, [{ k: 'Renk', v: 'Beyaz' }, { k: 'Kilit deliği', v: 'Ø8,6 mm' }]);
+  assert.equal(t.items[0].catalog_code, 'BD-D24'); assert.equal(t.items[0].match_type, 'katalog');
+  assert.equal(t.items[1].image_id, null);
+  assert.equal(t.items[2].image, '/urunler/bd-d02.webp'); assert.ok(t.items[2].image_id);
+  assert.equal(JSON.stringify(ok(await yon.req('katalog')).items.find(i => i.code === 'BD-D24')), katOnce, 'katalog değişmedi');
+  // düzenlenmiş kalem yeniden kaydedilince düzenleme korunur; düzenleme kaldırılınca katalog kopyası geri gelmez, açıkça "edited:false" + yeni kalem gerekir
+  const t2 = ok(await yon.req('quote.save', { body: { ...t, items: t.items } }));
+  assert.equal(t2.items[0].product_name, 'Minyatür sigorta kilidi – beyaz');
+  assert.equal((await yeniTeklif([{ product_code: 'BD-D01', qty: 1, unit_price: '1', edited: true, product_name: '' }])).status, 400);
+  assert.equal((await yeniTeklif([{ product_code: 'BD-D01', qty: 1, unit_price: '1', edited: true, product_name: 'x', image: '/../../etc/passwd' }])).status, 400);
+  assert.equal((await yeniTeklif([{ product_code: 'BD-D01', qty: 1, unit_price: '1', edited: true, product_name: 'x', image_id: 999999 }])).status, 400);
+  ok(await yon.req('quote.delete', { body: { id: t.id } }));
+});
+
+test('V1.1 stok teklif özelinde teyit edilir; varsayılan teyit edilecek; kopyada sıfırlanır', async () => {
+  const t = ok(await yeniTeklif([{ product_code: 'BD-D01', qty: 1, unit_price: '1' }, { product_code: 'BD-D02', qty: 1, unit_price: '1', stock_status: 'stokta' }, { product_code: 'BD-F01', qty: 1, unit_price: '1', stock_status: 'siparis', lead_time: '2 hafta' }]));
+  assert.equal(t.items[0].stock_status, 'teyit'); assert.equal(t.items[0].stock_checked_at, null);
+  assert.equal(t.items[1].stock_status, 'stokta'); assert.ok(t.items[1].stock_checked_at); assert.equal(t.items[1].stock_checked_by, 'Test Yönetici');
+  assert.equal(t.items[2].stock_checked_at, null);
+  const t2 = ok(await yon.req('quote.save', { body: { ...t, items: t.items } }));
+  assert.equal(new Date(t2.items[1].stock_checked_at).getTime(), new Date(t.items[1].stock_checked_at).getTime(), 'teyit zamanı korunur');
+  assert.equal((await yeniTeklif([{ product_code: 'BD-D01', qty: 1, unit_price: '1', stock_status: 'Stokta garanti' }])).status, 400);
+  const k = ok(await yon.req('quote.copy', { body: { id: t.id } }));
+  assert.equal(k.items[1].stock_status, 'teyit', 'kopyada eski teyit geçerli sayılmaz'); assert.equal(k.items[1].stock_checked_at, null);
+  const a = ok(await yon.req('settings')); assert.equal(a.teklif.stok, undefined, 'katalog geneli stok varsayılanı yok');
+  for (const id of [k.id, t.id]) ok(await yon.req('quote.delete', { body: { id } }));
+});
+
+test('V1.1 eşzamanlı teklif kaydında numaralar çakışmaz', async () => {
+  const N = 15;
+  const sonuc = await Promise.all(Array.from({ length: N }, () => yeniTeklif([{ product_code: 'BD-D01', qty: 1, unit_price: '1' }], { quote_date: '2098-01-02', valid_until: '2098-01-09' })));
+  const nolar = sonuc.map(r => ok(r).number);
+  assert.equal(new Set(nolar).size, N);
+  assert.deepEqual(nolar.map(n => Number(n.slice(-4))).sort((a, b) => a - b), Array.from({ length: N }, (_, i) => i + 1));
+  for (const r of sonuc) ok(await yon.req('quote.delete', { body: { id: r.data.id } }));
+});
+
+test('V1.1 yeni kullanıcı ilk girişte şifresini değiştirmeden veri göremez', async () => {
+  ok(await yon.req('user.save', { body: { name: 'İlk Giriş', email: 'ilk@test.local', role: 'satis', password: 'GeciciSifre2026' } }));
+  const c = new Istemci();
+  const l = ok(await c.login('ilk@test.local', 'GeciciSifre2026'));
+  assert.equal(l.user.must_change_password, true);
+  assert.equal((await c.req('customers')).status, 403);
+  assert.equal(ok(await c.req('auth.me')).user.must_change_password, true);
+  assert.equal((await c.req('auth.password', { body: { old: 'GeciciSifre2026', new: 'GeciciSifre2026' } })).status, 400, 'aynı şifre olmaz');
+  ok(await c.req('auth.password', { body: { old: 'GeciciSifre2026', new: 'KalıcıSifre2027' } }));
+  assert.equal((await c.req('customers')).status, 200);
+});
+
+test('V1.1 veritabanı içi yedek, indirme, geri yükleme ve ortam koruması', async () => {
+  const s = ok(await yon.req('backup.snapshot', { body: {} }));
+  assert.equal(s.kind, 'elle'); assert.ok(s.size > 100); assert.ok(s.counts.quotes > 0);
+  assert.equal((await sat.req('backup.snapshot', { body: {} })).status, 403);
+  const l = ok(await yon.req('backups'));
+  assert.ok(l.rows.some(r => r.id === s.id)); assert.equal(l.ortam, 'test');
+  const dl = await yon.req('backup.export', { params: { id: s.id } });
+  assert.equal(dl.status, 200); assert.equal(dl.data[0], 0x1f);
+  const musteriSay = (await raw.query('SELECT count(*)::int n FROM customers')).rows[0].n;
+  ok(await yon.req('customer.save', { body: { company: 'Yedekten Sonra Eklenen' } }));
+  const r = ok(await yon.req('backup.import', { body: { snapshot_id: s.id, confirm: 'GERİ YÜKLE' } }));
+  assert.equal(r.counts.customers, musteriSay);
+  assert.equal((await raw.query('SELECT count(*)::int n FROM customers')).rows[0].n, musteriSay);
+  // üretim ortamından alınmış bir yedek test veritabanına onaysız yüklenmez (ve tersi)
+  const d = JSON.parse(zlib.gunzipSync(dl.data)); d.ortam = 'uretim';
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(d))).toString('base64');
+  assert.equal((await yon.req('backup.import', { body: { gz, confirm: 'GERİ YÜKLE' } })).status, 409);
+  ok(await yon.req('backup.import', { body: { gz, confirm: 'GERİ YÜKLE', capraz_onay: true } }));
+  // saklama sınırı: elle yedekler en fazla 10
+  for (let i = 0; i < 11; i++) ok(await yon.req('backup.snapshot', { body: {} }));
+  assert.equal((await raw.query(`SELECT count(*)::int n FROM backups WHERE kind='elle'`)).rows[0].n, 10);
+});
+
+test('V1.1 veritabanı ortam etiketi: test veritabanı üretim dağıtımında kullanılamaz', async () => {
+  const db = await import('../api/_lib/db.js');
+  await db.ortamKontrol(); // test == test
+  const eski = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = 'production';
+  try { await assert.rejects(db.ortamKontrol(), e => e.status === 503 && e.ortam); }
+  finally { if (eski === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = eski; }
+});
+
+test('V1.1 sistem testi uçtan uca geçer ve geçici kayıtları temizler', async () => {
+  const usersOnce = (await raw.query('SELECT count(*)::int n FROM users')).rows[0].n;
+  assert.equal((await sat.req('system.test', { body: {} })).status, 403);
+  const r = ok(await yon.req('system.test', { body: {} }));
+  const kotu = r.sonuc.filter(x => !x.ok);
+  assert.ok(r.gecti, JSON.stringify(kotu));
+  assert.ok(r.sonuc.length >= 18);
+  assert.equal((await raw.query('SELECT count(*)::int n FROM users')).rows[0].n, usersOnce);
+  assert.equal((await raw.query(`SELECT count(*)::int n FROM counters WHERE name='teklif-2099'`)).rows[0].n, 0);
+  const info = ok(await yon.req('system.info'));
+  assert.equal(info.ortam, 'test'); assert.equal(info.katalog.urun, 347);
 });
 }

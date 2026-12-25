@@ -110,5 +110,5 @@ export async function dropOtherSessions(userId, req) {
 }
 
 export function publicUser(u) {
-  return { id: u.id, email: u.email, name: u.name, role: u.role };
+  return { id: u.id, email: u.email, name: u.name, role: u.role, must_change_password: !!u.must_change_password };
 }

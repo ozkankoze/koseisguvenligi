@@ -9,14 +9,16 @@ export const ISLEM_AD = {
   talep_teklife_donustu: 'Talep teklife dönüştürüldü', talep_guncellendi: 'Talep güncellendi', talep_dosyasi_indirildi: 'Talep dosyası indirildi',
   ayarlar_guncellendi: 'Ayarlar güncellendi', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_guncellendi: 'Kullanıcı güncellendi',
   sifre_degisti: 'Şifre değiştirildi', yedek_indirildi: 'Yedek indirildi', yedek_geri_yuklendi: 'Yedek geri yüklendi',
+  yedek_alindi: 'Yedek alındı', gorsel_yuklendi: 'Teklif görseli yüklendi', sistem_testi: 'Sistem testi çalıştırıldı',
   giris: 'Giriş yapıldı', cikis: 'Çıkış yapıldı', giris_basarisiz: 'Başarısız giriş denemesi',
 };
 export const islemOzet = r => {
   const d = r.detail || {};
   return [d.number && (d.revision ? `${d.number}-R${d.revision}` : d.number), d.company, d.from && `${DURUM_AD[d.from] || d.from} → ${DURUM_AD[d.to] || d.to}`,
-    d.filename, d.quote && `→ ${d.quote}`, d.satir != null && `${d.satir} satır`, d.email].filter(Boolean).join(' · ');
+    d.filename, d.quote && `→ ${d.quote}`, d.satir != null && `${d.satir} satır`, d.email, d.kind && ({ otomatik: 'otomatik', elle: 'elle', geri_yukleme_oncesi: 'geri yükleme öncesi' }[d.kind]),
+    d.gecti != null && (d.gecti ? 'tüm kontroller geçti' : `${(d.basarisiz || []).length} kontrol başarısız`)].filter(Boolean).join(' · ');
 };
-const link = r => r.entity === 'teklif' ? `#/teklif/${r.entity_id}` : r.entity === 'musteri' ? `#/musteri/${r.entity_id}` : r.entity === 'talep' ? `#/talep/${r.entity_id}` : null;
+const link = r => !r.entity_id ? null : r.entity === 'teklif' ? `#/teklif/${r.entity_id}` : r.entity === 'musteri' ? `#/musteri/${r.entity_id}` : r.entity === 'talep' ? `#/talep/${r.entity_id}` : null;
 
 const TAKIP_AD = { teklif: 'Takip tarihi', yanit_yok: 'Yanıt bekleniyor', sure: 'Süresi doluyor', musteri: 'Müşteri takibi' };
 
@@ -29,7 +31,13 @@ export function Pano() {
   const kpi = (lbl, v, sub, c, href) => html`<a class="card kpi" href=${href} style=${`--c:${c}`}><small><i></i>${lbl}</small><b>${v}</b><span>${sub}</span></a>`;
   const paralar = PARA_BIRIMLERI.filter(p => d.tutarlar.some(t => t.currency === p));
   const tut = (p, g) => d.tutarlar.filter(t => t.currency === p && (!g || g.includes(t.grup))).reduce((a, t) => ({ n: a.n + t.adet, m: a.m + Number(t.matrah) }), { n: 0, m: 0 });
+  const y = d.yedek;
+  const gun = t => t ? (Date.now() - new Date(t)) / 864e5 : Infinity;
+  const yedekUyari = y && y.ortam === 'uretim' && (gun(y.son_otomatik) > 2 ? 'Son 48 saatte otomatik yedek alınmadı. Ayarlar → Yedekleme bölümünden kontrol edin.'
+    : gun(y.son_indirme) > 7 ? 'Son 7 günde bilgisayara yedek indirilmedi. Ayarlar → Yedekleme bölümünden güncel yedeği indirin.' : null);
   return html`<${Sayfa} title="Pano" crumb=${'Bugün · ' + tarihYaz(d.bugun)} actions=${actions}>
+    ${yedekUyari && html`<a class="tag-ro" href="#/ayarlar" style="text-decoration:none">${I.uyari}<span>${yedekUyari}</span></a>`}
+    ${y && y.ortam === 'test' && html`<div class="tag-ro">${I.uyari}<span>Test veritabanına bağlısınız; buradaki kayıtlar üretime aktarılmaz.</span></div>`}
     <div class="grid g5">
       ${kpi('Bugün gelen talepler', d.bugunTalep.length, d.bugunTalep.length ? d.bugunTalep.map(t => t.company || t.title).slice(0, 2).join(', ') : 'Yeni talep yok', '#1d5fd1', '#/talepler')}
       ${kpi('Hazırlanan teklifler', s.toplam, `Bu ay ${s.bu_ay} · taslak ${s.taslak}`, '#16171a', '#/teklifler')}

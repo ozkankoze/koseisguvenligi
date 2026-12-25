@@ -95,7 +95,25 @@ export const onayla = opts => { if (!dlgMount) { dlgMount = document.createEleme
 
 // ---------- biçimlendirme ----------
 export const tarihYaz = d => { if (!d) return '—'; const [y, m, g] = String(d).slice(0, 10).split('-'); return `${g}.${m}.${y}`; };
-export const zamanYaz = t => t ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Istanbul' }) : '—';
+// Panelin tamamında tarih biçimi GG.AA.YYYY, saat SS:DD (İstanbul saati)
+const ZF = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const zamanYaz = t => {
+  if (!t) return '—';
+  const d = new Date(t); if (isNaN(d)) return '—';
+  const p = Object.fromEntries(ZF.formatToParts(d).map(x => [x.type, x.value]));
+  return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`;
+};
+// "25.12.2026" -> "2026-12-25" (geçersizse null)
+export function trTarih(s) {
+  const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(s || '').trim());
+  if (!m) return null;
+  const [, g, a, y] = m.map(Number);
+  const d = new Date(Date.UTC(y, a - 1, g));
+  if (y < 2000 || y > 2100 || d.getUTCMonth() !== a - 1 || d.getUTCDate() !== g) return null;
+  return `${y}-${String(a).padStart(2, '0')}-${String(g).padStart(2, '0')}`;
+}
+// Yazarken noktaları kendiliğinden ekler: 25122026 -> 25.12.2026
+const tarihMaske = v => { const d = String(v).replace(/\D/g, '').slice(0, 8); return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('.'); };
 export const bugunISO = (ek = 0) => {
   const d = new Date(Date.now() + ek * 864e5);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(d);
@@ -117,6 +135,28 @@ export const Durum = ({ s, ad }) => html`<span class=${'badge b-' + s}><i></i>${
 export function Alan({ label, req, err, hint, children, class: cls }) {
   return html`<label class=${'f ' + (cls || '')}><span>${label}${req && html` <em>*</em>`}</span>${children}${err && html`<span class="ferr">${err}</span>`}${hint && !err && html`<span class="fhint">${hint}</span>`}</label>`;
 }
+// Tarih girişi: her tarayıcıda ve dilde GG.AA.YYYY; yanında takvimden seçme düğmesi
+export function TarihGirdi({ value, onChange, disabled, label = 'Tarih', invalid }) {
+  const [txt, setTxt] = useState(value ? tarihYaz(value) : '');
+  const [bad, setBad] = useState(false);
+  const pick = useRef();
+  useEffect(() => { if (trTarih(txt) !== (value || null)) setTxt(value ? tarihYaz(value) : ''); setBad(false); }, [value]);
+  const yaz = v => {
+    const m = tarihMaske(v); setTxt(m);
+    if (!m) { setBad(false); onChange(''); return; }
+    const iso = trTarih(m);
+    if (iso) { setBad(false); onChange(iso); }
+  };
+  return html`<span class="tarih">
+    <input class="in num" type="text" inputmode="numeric" autocomplete="off" placeholder="GG.AA.YYYY" maxlength="10" aria-label=${label + ' (GG.AA.YYYY)'}
+      aria-invalid=${bad || invalid ? 'true' : null} disabled=${disabled} value=${txt} onInput=${e => yaz(e.target.value)}
+      onBlur=${() => setBad(!!txt && !trTarih(txt))} data-tarih />
+    ${!disabled && html`<button type="button" class="ic" aria-label=${label + ': takvimden seç'} title="Takvimden seç" onClick=${e => { e.preventDefault(); try { pick.current.showPicker(); } catch { pick.current.focus(); } }}>${I.takvim}</button>
+      <input type="date" ref=${pick} tabindex="-1" aria-hidden="true" value=${value || ''} onChange=${e => { if (e.target.value) { setTxt(tarihYaz(e.target.value)); setBad(false); onChange(e.target.value); } }} />`}
+    ${bad && html`<span class="ferr">Geçerli bir tarih yazın: GG.AA.YYYY</span>`}
+  </span>`;
+}
+
 export const Bos = ({ title, children }) => html`<div class="empty"><b>${title}</b>${children}</div>`;
 export const Yukleniyor = () => html`<div class="card"><div class="bd grid"><div class="skel" style="height:22px;width:40%"></div><div class="skel" style="height:14px"></div><div class="skel" style="height:14px;width:80%"></div></div></div>`;
 export const Hata = ({ e, retry }) => html`<div class="card"><div class="empty"><b>Yüklenemedi</b>${e?.message}<div class="mt"><button class="btn" onClick=${retry}>Tekrar dene</button></div></div></div>`;
@@ -149,6 +189,10 @@ export const I = {
   tel: ic(html`<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>`),
   indir: ic(html`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>`),
   geri: ic(html`<path d="M19 12H5M12 19l-7-7 7-7"/>`),
+  takvim: ic(html`<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>`),
+  resim: ic(html`<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>`),
+  kalem: ic(html`<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>`),
+  kalkan: ic(html`<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>`),
   cikis: ic(html`<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>`),
 };
 
@@ -157,4 +201,7 @@ export function Sayfa({ title, crumb, actions, children }) {
   return html`<header class="top"><div style="min-width:0">${crumb && html`<div class="crumb">${crumb}</div>`}<h1>${title}</h1></div><span class="sp"></span><div class="btns">${actions}</div></header>
     <div class="page">${children}</div>`;
 }
+// Teklif kalemi görseli: teklife sabitlenmiş kopya varsa o, yoksa katalog yolu
+export const gorselUrl = it => it?.image_id ? `/api/admin?r=image&id=${it.image_id}` : (it?.image || '');
+
 export const hashQuery = () => new URLSearchParams(location.hash.split('?')[1] || '');

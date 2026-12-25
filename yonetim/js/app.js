@@ -32,6 +32,34 @@ function Giris({ onLogin }) {
   </div>`;
 }
 
+// İlk girişte (veya yönetici şifreyi belirlediyse) şifre değiştirmek zorunludur
+function SifreZorunlu({ user, onDone, onLogout }) {
+  const [f, set] = useState({ old: '', new: '', new2: '' });
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async e => {
+    e.preventDefault(); setErr(null);
+    if (f.new !== f.new2) return setErr('Yeni şifreler eşleşmiyor.');
+    setBusy(true);
+    try { await api('auth.password', { body: { old: f.old, new: f.new } }); const r = await api('auth.me'); toast('Şifreniz değiştirildi', 'ok'); onDone(r.user); }
+    catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return html`<div class="login"><div class="art">
+      <img src="/img/kose-is-guvenligi-beyaz.svg" alt="Köse İş Güvenliği" />
+      <div><h2>Şifrenizi belirleyin</h2><p>Hesabınız geçici bir şifreyle oluşturuldu. Devam etmeden önce yalnızca sizin bildiğiniz yeni bir şifre belirleyin.</p></div>
+      <small style="color:#7c808a">${user.email}</small>
+    </div>
+    <div class="frm"><form onSubmit=${submit} novalidate>
+      <h1>Yeni şifre</h1>
+      <label class="f"><span>Mevcut (geçici) şifre</span><input class="in" type="password" autocomplete="current-password" value=${f.old} onInput=${e => set({ ...f, old: e.target.value })} /></label>
+      <label class="f"><span>Yeni şifre</span><input class="in" type="password" autocomplete="new-password" value=${f.new} onInput=${e => set({ ...f, new: e.target.value })} /><span class="fhint">En az 10 karakter; harf ve rakam içermeli.</span></label>
+      <label class="f"><span>Yeni şifre (tekrar)</span><input class="in" type="password" autocomplete="new-password" value=${f.new2} onInput=${e => set({ ...f, new2: e.target.value })} /></label>
+      ${err && html`<div class="ferr" role="alert">${err}</div>`}
+      <button class="btn p" type="submit" disabled=${busy || !f.old || !f.new}>${busy ? 'Kaydediliyor…' : 'Şifreyi kaydet ve devam et'}</button>
+      <button class="btn g" type="button" onClick=${onLogout}>Çıkış yap</button>
+    </form></div></div>`;
+}
+
 const MENU = [
   ['/pano', 'Pano', I.pano],
   ['/teklifler', 'Teklifler', I.teklif],
@@ -84,7 +112,8 @@ function Kok() {
   }, []);
   const cikis = async () => { try { await api('auth.logout', { body: {} }); } catch { /* yoksay */ } setUser(null); go('/pano'); };
   return html`${user === undefined ? html`<div style="padding:40px" class="muted">Yükleniyor…</div>`
-    : user ? html`<${Uygulama} user=${user} onLogout=${cikis} />` : html`<${Giris} onLogin=${setUser} />`}<${Toasts} />`;
+    : user ? (user.must_change_password ? html`<${SifreZorunlu} user=${user} onDone=${setUser} onLogout=${cikis} />` : html`<${Uygulama} user=${user} onLogout=${cikis} />`)
+    : html`<${Giris} onLogin=${setUser} />`}<${Toasts} />`;
 }
 
 render(html`<${Kok} />`, document.getElementById('app'));

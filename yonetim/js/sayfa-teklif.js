@@ -1,9 +1,9 @@
 import {
   html, useState, useEffect, useRef, useMemo, useCallback, api, useApi, Sayfa, Yukleniyor, Hata, Durum, Modal, Alan, Bos, I, go, toast, hataGoster,
-  tarihYaz, zamanYaz, bugunISO, gunEkle, debounce, panoyaKopyala, dosyaIndir, onayla, hashQuery,
+  tarihYaz, zamanYaz, bugunISO, TarihGirdi, gorselUrl, norm, gunEkle, debounce, panoyaKopyala, dosyaIndir, onayla, hashQuery,
 } from './ui.js';
-import { hesapla, paraYaz, fiyatYaz, olcekli, DURUMLAR, DURUM_AD, PARA_BIRIMLERI, PARA_AD } from './hesap.js';
-import { katalogYukle, katalogAra } from './katalog.js';
+import { hesapla, paraYaz, fiyatYaz, olcekli, DURUMLAR, DURUM_AD, PARA_BIRIMLERI, PARA_AD, STOK, STOK_AD, STOK_TEYITLI } from './hesap.js';
+import { katalogYukle, katalogAra, kodBul as katalogKod } from './katalog.js';
 import { teklifPdfBlob, pdfSayfalariCiz, pdfDosyaAdi, mesajMetinleri } from './pdf.js';
 import { MusteriFormu, MusteriSec } from './sayfa-musteri.js';
 import Sortable from '../vendor/sortable.mjs';
@@ -94,25 +94,118 @@ function ManuelKalem({ onClose, onAdd }) {
       <${Alan} label="Ürün kodu" req err=${err.c}><input class="in" value=${f.product_code} onInput=${e => set({ ...f, product_code: e.target.value })} /></${Alan}>
       <${Alan} label="Ürün adı" req err=${err.n}><input class="in" value=${f.product_name} onInput=${e => set({ ...f, product_name: e.target.value })} /></${Alan}>
       <${Alan} label="Teknik bilgiler" hint="Her satıra bir bilgi: Özellik: Değer"><textarea class="in" value=${f.specs} onInput=${e => set({ ...f, specs: e.target.value })} placeholder="Malzeme: Paslanmaz çelik"></textarea></${Alan}>
-      <p class="small muted" style="margin:0">Bu kalem katalogda olmadığı için görsel eklenmez ve teklifte "elle girildi" olarak işaretlenir.</p>
+      <p class="small muted" style="margin:0">Bu kalem teklifte "elle girildi" olarak işaretlenir. Görsel eklemek için kalemdeki "Ad / açıklama / görsel düzenle" bağlantısını kullanın.</p>
     </div></${Modal}>`;
 }
 
 // ---------------- Kalem satırı ----------------
-function Kalem({ it, i, para, tutar, ro, onChange, onRemove }) {
+const specMetni = specs => (specs || []).map(s => `${s.k}: ${s.v}`).join('\n');
+const specOku = t => String(t || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const i = l.indexOf(':'); return i > 0 ? { k: l.slice(0, i).trim(), v: l.slice(i + 1).trim() } : { k: 'Bilgi', v: l };
+}).filter(x => x.k && x.v).slice(0, 12);
+
+// Görseli tarayıcıda küçült (en fazla 900 px) ve yükle
+async function gorselYukle(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Yalnızca JPEG, PNG veya WebP görsel seçin.');
+  if (file.size > 15 * 1024 * 1024) throw new Error('Görsel çok büyük (en fazla 15 MB).');
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  let data = c.toDataURL('image/webp', 0.86);
+  if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/jpeg', 0.86);
+  return api('image.upload', { body: { data, name: file.name } });
+}
+
+// Teklife özel düzenlemeyi kaldır: kalem katalogdaki güncel haliyle yeniden kopyalanır (sunucu katalogdan alır)
+async function katalogaDon(eski) {
+  const kat = await katalogYukle(); const e = katalogKod(kat, eski.product_code);
+  if (!e) return eski;
+  const { id, _katalogaDon, ...rest } = eski; void id; void _katalogaDon;
+  return { ...rest, edited: false, product_name: e.item.name, image: e.img, image_id: null, catalog_code: e.item.code, category: e.item.cat,
+    specs: e.item.specs.filter(s => s.k !== 'Kullanım').slice(0, 8) };
+}
+
+function KalemDuzenle({ it, onClose, onSave }) {
+  const [f, set] = useState({ product_name: it.product_name || '', specs: specMetni(it.specs), image: it.image || null, image_id: it.image_id || null });
+  const [secici, setSecici] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const dosya = useRef();
+  const yukle = async e => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try { const r = await gorselYukle(file); set(x => ({ ...x, image_id: r.id, image: null })); toast('Görsel yüklendi', 'ok'); }
+    catch (er) { hataGoster(er); } finally { setBusy(false); }
+  };
+  const kaydet = () => {
+    if (!f.product_name.trim()) { setErr('Ürün adı boş olamaz'); return; }
+    onSave({ ...it, edited: true, product_name: f.product_name.trim(), specs: specOku(f.specs), image: f.image, image_id: f.image_id });
+  };
+  const onizle = gorselUrl(f);
+  return html`<${Modal} title=${`${it.product_code} · teklife özel düzenle`} onClose=${onClose} wide=${secici}
+    footer=${html`${(it.match_type !== 'manuel') && html`<button class="btn g" style="margin-right:auto" title="Katalogdaki güncel ad, teknik bilgi ve görsel kullanılır"
+        onClick=${() => onSave({ ...it, id: undefined, edited: false, _katalogaDon: true })}>Katalog bilgisine dön</button>`}
+      <button class="btn" onClick=${onClose}>Vazgeç</button><button class="btn p" disabled=${busy} onClick=${kaydet}>Teklifte kullan</button>`}>
+    <p class="small muted" style="margin-top:0">Değişiklik yalnızca bu teklifte geçerlidir; ana ürün kataloğu ve sitedeki ürün sayfası değişmez.</p>
+    <div class="frow">
+      <${Alan} label="Ürün adı" req err=${err}><input class="in" maxlength="300" value=${f.product_name} onInput=${e => { set({ ...f, product_name: e.target.value }); setErr(''); }} /></${Alan}>
+      <${Alan} label="Teknik açıklama" hint="Her satıra bir bilgi: Özellik: Değer (en fazla 12 satır). PDF'te ilk 3 satır görünür."><textarea class="in" style="min-height:120px" value=${f.specs} onInput=${e => set({ ...f, specs: e.target.value })}></textarea></${Alan}>
+      <div class="f"><span>Görsel</span>
+        <div class="row wrap" style="gap:12px;align-items:center">
+          ${onizle ? html`<img class="th" style="width:84px;height:84px" src=${onizle} alt="Seçili görsel" />` : html`<div class="th no" style="width:84px;height:84px">Görsel yok</div>`}
+          <div class="btns">
+            <button class="btn s" type="button" onClick=${() => setSecici(!secici)}>${I.resim} Katalogdan seç</button>
+            <button class="btn s" type="button" disabled=${busy} onClick=${() => dosya.current.click()}>${I.talep} ${busy ? 'Yükleniyor…' : 'Görsel yükle'}</button>
+            ${onizle && html`<button class="btn s g" type="button" onClick=${() => set({ ...f, image: null, image_id: null })}>Görseli kaldır</button>`}
+            <input type="file" ref=${dosya} accept="image/jpeg,image/png,image/webp" hidden onChange=${yukle} />
+          </div>
+        </div>
+        <span class="fhint">Seçilen görsel teklif kaydedilirken bu teklif sürümüne kopyalanır; sitedeki görsel sonradan değişse de bu teklif etkilenmez.</span>
+      </div>
+      ${secici && html`<${GorselSecici} baslangic=${(it.catalog_code || it.product_code || '').replace(/^BD-/, '').split(/[\/-]/)[0]}
+        onSec=${img => { set({ ...f, image: img, image_id: null }); setSecici(false); }} />`}
+    </div>
+  </${Modal}>`;
+}
+
+function GorselSecici({ baslangic, onSec }) {
+  const [kat, setKat] = useState(null);
+  const [q, setQ] = useState(baslangic || '');
+  useEffect(() => { katalogYukle().then(setKat).catch(hataGoster); }, []);
+  const liste = useMemo(() => {
+    if (!kat) return [];
+    const n = norm(q).trim();
+    if (!n) return kat.gorseller.slice(0, 40);
+    const toks = n.split(/\s+/);
+    return kat.gorseller.filter(g => toks.every(t => g._t.includes(t))).slice(0, 60);
+  }, [kat, q]);
+  return html`<div class="gsec">
+    <div class="search" style="max-width:none">${I.ara}<input class="in" placeholder="Ürün kodu veya adıyla görsel ara" aria-label="Görsel ara" value=${q} onInput=${e => setQ(e.target.value)} /></div>
+    <div class="ggrid">${!kat ? html`<span class="muted small">Yükleniyor…</span>` : liste.length ? liste.map(g => html`<button type="button" class="gopt" title=${`${g.code} · ${g.name}`} onClick=${() => onSec(g.img)}>
+      <img src=${g.img} alt="" loading="lazy" /><span class="code">${g.code}</span></button>`) : html`<span class="muted small">Sonuç yok.</span>`}</div>
+  </div>`;
+}
+
+function Kalem({ it, i, para, tutar, ro, onChange, onRemove, onEdit }) {
   const set = (k, v) => onChange(i, { ...it, [k]: v });
   const specs = (it.specs || []).filter(s => !/^ürün tipi$/i.test(s.k)).slice(0, 3).map(s => `${s.k}: ${s.v}`).join(' · ');
   const inv = k => it._err?.[k] ? 'true' : null;
+  const img = gorselUrl(it);
+  const teyitli = STOK_TEYITLI.includes(it.stock_status);
   return html`<div class="it" data-key=${it._key}>
     <div class="grip" title="Sürükleyerek sırala" aria-label="Sırala">${!ro && I.grip}</div>
-    ${it.image ? html`<img class="th" src=${it.image} alt="" loading="lazy" />` : html`<div class="th no">Görsel yok</div>`}
+    ${img ? html`<img class="th" src=${img} alt="" loading="lazy" />` : html`<div class="th no">Görsel yok</div>`}
     <div class="nm">
       <div class="sub"><span class="code">${it.product_code}</span>
         ${it.match_type === 'muadil' && html`<span class="badge b-muadil">Muadil</span>`}${it.match_type === 'manuel' && html`<span class="badge b-manuel">Elle girildi</span>`}
+        ${it.edited && html`<span class="badge b-ozel" title="Ad, teknik bilgi veya görsel bu teklif için değiştirildi">Teklife özel</span>`}
         ${it.catalog_code && it.catalog_code !== it.product_code && html`<span class="small muted">(${it.catalog_code} sayfası)</span>`}</div>
       <b>${it.product_name}</b>
       ${specs && html`<div class="specs">${specs}</div>`}
-      ${ro && (it.stock_status || it.lead_time) && html`<div class="specs">Stok: ${it.stock_status || '—'} · Sevkiyat: ${it.lead_time || '—'}</div>`}${ro && it.note && html`<div class="specs" style="color:var(--warn)">${it.note}</div>`}
+      ${ro && html`<div class="specs">Stok: ${STOK_AD[it.stock_status] || '—'}${teyitli && it.stock_checked_by ? ` (${it.stock_checked_by}, ${zamanYaz(it.stock_checked_at)})` : ''} · Sevkiyat: ${it.lead_time || '—'}</div>`}${ro && it.note && html`<div class="specs" style="color:var(--warn)">${it.note}</div>`}
+      ${!ro && html`<button type="button" class="lnkbtn" onClick=${() => onEdit(i)}>${I.kalem} Ad / açıklama / görsel düzenle</button>`}
     </div>
     <div class="flds">
       <div><span class="mob">Adet</span>${ro ? html`<div class="num" style="padding-top:9px">${it.qty} ${it.unit || 'Adet'}</div>`
@@ -125,8 +218,12 @@ function Kalem({ it, i, para, tutar, ro, onChange, onRemove }) {
     </div>
     <div class="rmc">${!ro && html`<button class="ic rm" type="button" aria-label=${it.product_code + ' kalemini kaldır'} onClick=${() => onRemove(i)}>${I.cop}</button>`}</div>
     ${!ro && html`<div class="ex">
-      <input class="in" placeholder="Stok durumu" aria-label="Stok durumu" value=${it.stock_status || ''} onInput=${e => set('stock_status', e.target.value)} />
-      <input class="in" placeholder="Teslim / sevkiyat süresi" aria-label="Teslim süresi" value=${it.lead_time || ''} onInput=${e => set('lead_time', e.target.value)} />
+      <div class="stok">
+        <select class=${'in' + (it.stock_status === 'teyit' ? ' st-teyit' : '')} aria-label="Stok durumu" value=${it.stock_status || 'teyit'} onChange=${e => onChange(i, { ...it, stock_status: e.target.value, stock_checked_at: null, stock_checked_by: null })}>
+          ${STOK.map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>
+        ${teyitli && html`<small class="muted">${it.stock_checked_at ? `Teyit: ${it.stock_checked_by || '—'} · ${zamanYaz(it.stock_checked_at)}` : 'Kaydedince sizin adınızla teyit edilir'}</small>`}
+      </div>
+      <input class="in" placeholder=${it.stock_status === 'siparis' ? 'Tedarik süresi (ör. 2 hafta)' : 'Teslim / sevkiyat süresi'} aria-label="Teslim süresi" value=${it.lead_time || ''} onInput=${e => set('lead_time', e.target.value)} />
       <input class="in" placeholder="Kalem notu (PDF'te görünür)" aria-label="Kalem notu" value=${it.note || ''} onInput=${e => set('note', e.target.value)} />
     </div>`}
   </div>`;
@@ -159,31 +256,46 @@ function Onizleme({ teklif, onClose }) {
 }
 
 // ---------------- Mesaj hazırlama ----------------
+// Stok teyidi yapılmamış kalem varsa gönderimden önce uyar (engellemez)
+async function stokUyarisi(teklif) {
+  const n = (teklif.items || []).filter(i => (i.stock_status || 'teyit') === 'teyit').length;
+  if (!n) return true;
+  return onayla({ title: 'Stok teyidi yapılmamış kalemler var', ok: 'Yine de devam et',
+    text: `${n} kalemin stok durumu teyit edilmedi. PDF'te bu kalemler için "Sipariş onayında teyit edilir" yazar; stok garantisi verilmez.\n\nDevam etmeden önce stok durumunu kalem bazında teyit etmek isteyebilirsiniz.` });
+}
+
 function MesajModal({ tur, teklif, onClose, onLogged }) {
-  const [m, setM] = useState(null);
+  const [ayar, setAyar] = useState(null);
+  const [fiyat, setFiyat] = useState(tur !== 'wa');
   const [txt, setTxt] = useState({ wa: '', konu: '', eposta: '' });
-  useEffect(() => { ayarGetir().then(a => { const x = mesajMetinleri(teklif, a); setM(x); setTxt(x); }); }, []);
+  const [elle, setElle] = useState(false);
+  useEffect(() => { ayarGetir().then(setAyar); }, []);
+  useEffect(() => { if (ayar && !elle) setTxt(mesajMetinleri(teklif, ayar, { waFiyat: fiyat, epostaFiyat: fiyat })); }, [ayar, fiyat]);
   const [durum, setDurum] = useState(teklif.status === 'taslak');
   const kaydet = async () => {
     try {
+      if (durum && teklif.status === 'taslak' && !(await stokUyarisi(teklif))) return;
       await api('contact.add', { body: { customer_id: teklif.customer_id, quote_id: teklif.id, kind: tur === 'wa' ? 'whatsapp' : 'eposta', note: `${teklif.label} teklifi ${tur === 'wa' ? 'WhatsApp' : 'e-posta'} ile iletildi.` } });
       if (durum && teklif.status === 'taslak') await api('quote.status', { body: { id: teklif.id, status: 'iletildi', note: tur === 'wa' ? 'WhatsApp ile iletildi' : 'E-posta ile iletildi' } });
       toast('İletişim geçmişine kaydedildi', 'ok'); onLogged(); onClose();
     } catch (e) { hataGoster(e); }
   };
   const pdf = async () => { try { dosyaIndir(await teklifPdfBlob(teklif, await ayarGetir()), pdfDosyaAdi(teklif)); } catch (e) { hataGoster(e); } };
-  if (!m) return null;
+  if (!ayar || !txt.konu) return null;
+  const m = mesajMetinleri(teklif, ayar);
   const waLink = `https://wa.me/${m.waNo || ''}?text=${encodeURIComponent(txt.wa)}`;
   const mailLink = `mailto:${encodeURIComponent(teklif.customer_snapshot?.email || '')}?subject=${encodeURIComponent(txt.konu)}&body=${encodeURIComponent(txt.eposta)}`;
+  const fiyatSec = html`<label class="chk"><input type="checkbox" checked=${fiyat} data-fiyat-ekle onChange=${e => { setElle(false); setFiyat(e.target.checked); }} /> Toplam tutarı mesaja ekle${elle ? html` <small class="muted">(metin yeniden oluşturulur)</small>` : ''}</label>`;
   return html`<${Modal} title=${tur === 'wa' ? 'WhatsApp mesajı hazırla' : 'E-posta metni hazırla'} onClose=${onClose}
     footer=${html`<label class="chk" style="margin-right:auto">${teklif.status === 'taslak' && html`<input type="checkbox" checked=${durum} onChange=${e => setDurum(e.target.checked)} /> Gönderdikten sonra durumu "Müşteriye iletildi" yap`}</label>
       <button class="btn" onClick=${kaydet}>${I.tamam} Gönderdim, kaydet</button>`}>
-    <p class="small muted" style="margin-top:0">Mesaj otomatik gönderilmez. Metni kopyalayın ya da uygulamada açın, PDF'i ekleyip kendiniz gönderin.</p>
-    ${tur === 'wa' ? html`<${Alan} label=${`Alıcı: ${m.waNo ? '+' + m.waNo : 'numara kayıtlı değil'}`}><textarea class="in" style="min-height:220px" value=${txt.wa} onInput=${e => setTxt({ ...txt, wa: e.target.value })}></textarea></${Alan}>
+    <p class="small muted" style="margin-top:0">Mesaj otomatik gönderilmez. Metni kopyalayın ya da uygulamada açın, PDF'i ekleyip kendiniz gönderin.${tur === 'wa' ? ' Fiyat varsayılan olarak mesaja yazılmaz; tutar PDF teklifte yer alır.' : ''}</p>
+    <div style="margin-bottom:10px">${fiyatSec}</div>
+    ${tur === 'wa' ? html`<${Alan} label=${`Alıcı: ${m.waNo ? '+' + m.waNo : 'numara kayıtlı değil'}`}><textarea class="in" style="min-height:220px" value=${txt.wa} onInput=${e => { setElle(true); setTxt({ ...txt, wa: e.target.value }); }}></textarea></${Alan}>
       <div class="btns mt"><button class="btn" onClick=${() => panoyaKopyala(txt.wa)}>${I.kopya} Metni kopyala</button><button class="btn" onClick=${pdf}>${I.pdf} PDF indir</button>
         <a class="btn ok" href=${waLink} target="_blank" rel="noopener noreferrer">${I.wa} WhatsApp'ta aç</a></div>`
-    : html`<div class="frow"><${Alan} label=${`Alıcı: ${teklif.customer_snapshot?.email || 'e-posta kayıtlı değil'}`}><input class="in" value=${txt.konu} aria-label="Konu" onInput=${e => setTxt({ ...txt, konu: e.target.value })} /></${Alan}>
-      <textarea class="in" style="min-height:240px" aria-label="E-posta metni" value=${txt.eposta} onInput=${e => setTxt({ ...txt, eposta: e.target.value })}></textarea></div>
+    : html`<div class="frow"><${Alan} label=${`Alıcı: ${teklif.customer_snapshot?.email || 'e-posta kayıtlı değil'}`}><input class="in" value=${txt.konu} aria-label="Konu" onInput=${e => { setElle(true); setTxt({ ...txt, konu: e.target.value }); }} /></${Alan}>
+      <textarea class="in" style="min-height:240px" aria-label="E-posta metni" value=${txt.eposta} onInput=${e => { setElle(true); setTxt({ ...txt, eposta: e.target.value }); }}></textarea></div>
       <div class="btns mt"><button class="btn" onClick=${() => panoyaKopyala(`${txt.konu}\n\n${txt.eposta}`)}>${I.kopya} Kopyala</button><button class="btn" onClick=${pdf}>${I.pdf} PDF indir</button>
         <a class="btn d" href=${mailLink}>${I.mail} E-posta uygulamasında aç</a></div>`}
   </${Modal}>`;
@@ -193,6 +305,7 @@ function DurumModal({ teklif, onClose, onDone }) {
   const [s, setS] = useState(teklif.status === 'taslak' ? 'iletildi' : teklif.status);
   const [note, setNote] = useState('');
   const kaydet = async () => {
+    if (teklif.status === 'taslak' && s === 'iletildi' && !(await stokUyarisi(teklif))) return;
     try { const r = await api('quote.status', { body: { id: teklif.id, status: s, note } }); toast('Durum güncellendi', 'ok'); onDone(r); onClose(); }
     catch (e) { hataGoster(e); }
   };
@@ -228,6 +341,7 @@ export function TeklifSayfasi({ id }) {
   const [modal, setModal] = useState(null);
   const [alanHata, setAlanHata] = useState({});
   const [ayar, setAyar] = useState(null);
+  const [duzenle, setDuzenle] = useState(null);
   const listRef = useRef();
 
   const yukle = useCallback(async () => {
@@ -255,15 +369,14 @@ export function TeklifSayfasi({ id }) {
   const kalemDegis = (i, v) => { setForm(f => { const items = f.items.slice(); items[i] = v; return { ...f, items }; }); setKirli(true); };
   const kalemSil = i => { setForm(f => ({ ...f, items: f.items.filter((_, j) => j !== i) })); setKirli(true); };
   const kalemEkle = (e, manuel) => {
-    const stok = ayar?.teklif?.stok || '';
     const k = manuel ? { ...manuel, catalog_code: null, category: null } : {
-      product_code: e.code, catalog_code: e.item.code, product_name: e.item.name, image: e.item.img, category: e.item.cat,
+      product_code: e.code, catalog_code: e.item.code, product_name: e.item.name, image: e.img, category: e.item.cat,
       specs: e.item.specs.filter(s => s.k !== 'Kullanım').slice(0, 8), match_type: 'katalog',
     };
     setForm(f => {
       const ayni = f.items.findIndex(x => x.product_code === k.product_code);
       if (ayni > -1) { toast(`${k.product_code} zaten listede; adedi artırıldı`); const items = f.items.slice(); items[ayni] = { ...items[ayni], qty: String((Number(String(items[ayni].qty).replace(',', '.')) || 0) + 1) }; return { ...f, items }; }
-      return { ...f, items: [...f.items, kalemFormu({ ...k, qty: 1, unit: 'Adet', unit_price: '', discount_pct: '', stock_status: stok, lead_time: '' })] };
+      return { ...f, items: [...f.items, kalemFormu({ ...k, qty: 1, unit: 'Adet', unit_price: '', discount_pct: '', stock_status: 'teyit', lead_time: '' })] };
     });
     setKirli(true);
   };
@@ -360,8 +473,8 @@ export function TeklifSayfasi({ id }) {
               : html`<${MusteriSec} value=${form.customer_snapshot} err=${alanHata.customer || alanHata.customer_id}
                   onChange=${c => upd({ customer_id: c?.id || null, customer_snapshot: c })} />`}
             <div class="grid g4">
-              <${Alan} label="Teklif tarihi" req err=${alanHata.quote_date}><input class="in" type="date" disabled=${ro} value=${form.quote_date} onInput=${e => upd({ quote_date: e.target.value })} /></${Alan}>
-              <${Alan} label="Geçerlilik tarihi" req err=${alanHata.valid_until}><input class="in" type="date" disabled=${ro} value=${form.valid_until} onInput=${e => upd({ valid_until: e.target.value })} /></${Alan}>
+              <${Alan} label="Teklif tarihi" req err=${alanHata.quote_date}><${TarihGirdi} label="Teklif tarihi" disabled=${ro} invalid=${!!alanHata.quote_date} value=${form.quote_date} onChange=${v => upd({ quote_date: v })} /></${Alan}>
+              <${Alan} label="Geçerlilik tarihi" req err=${alanHata.valid_until}><${TarihGirdi} label="Geçerlilik tarihi" disabled=${ro} invalid=${!!alanHata.valid_until} value=${form.valid_until} onChange=${v => upd({ valid_until: v })} /></${Alan}>
               <div class="f"><span>Para birimi</span><div class="seg" role="group" aria-label="Para birimi">${PARA_BIRIMLERI.map(c => html`<button type="button" disabled=${ro} class=${p === c ? 'on' : ''} aria-pressed=${p === c} onClick=${() => upd({ currency: c })}>${PARA_AD[c]}</button>`)}</div></div>
               <div class="f"><span>Fiyatlar</span><div class="seg" role="group" aria-label="KDV durumu">
                 <button type="button" disabled=${ro} class=${form.vat_mode === 'haric' ? 'on' : ''} onClick=${() => upd({ vat_mode: 'haric' })}>KDV hariç</button>
@@ -378,7 +491,7 @@ export function TeklifSayfasi({ id }) {
           <div class="hd"><h2>Ürünler</h2><span class="badge">${form.items.length} kalem</span><span class="sp"></span>${!ro && form.items.length > 1 && html`<span class="small muted">Sıralamak için ⠿ tutamağını sürükleyin</span>`}</div>
           <div class="items" ref=${listRef}>
             <div class="it head"><span></span><span>Görsel</span><span>Ürün</span><span class="r">Adet</span><span class="r">Birim fiyat</span><span class="r">İsk. %</span><span class="r">Tutar</span><span></span></div>
-            ${form.items.map((it, i) => html`<${Kalem} key=${it._key} it=${it} i=${i} para=${p} ro=${ro} tutar=${sonuc.satirlar[i]?.tutar || 0} onChange=${kalemDegis} onRemove=${kalemSil} />`)}
+            ${form.items.map((it, i) => html`<${Kalem} key=${it._key} it=${it} i=${i} para=${p} ro=${ro} tutar=${sonuc.satirlar[i]?.tutar || 0} onChange=${kalemDegis} onRemove=${kalemSil} onEdit=${setDuzenle} />`)}
           </div>
           ${!form.items.length && html`<div class="empty" style="padding:22px"><b>Henüz ürün yok</b>Aşağıdan ürün kodu veya adıyla arayıp ekleyin.</div>`}
           ${alanHata.items && html`<div class="bd ferr">${alanHata.items}</div>`}
@@ -439,6 +552,8 @@ export function TeklifSayfasi({ id }) {
       </div>
     </div>
 
+    ${duzenle !== null && form.items[duzenle] && html`<${KalemDuzenle} it=${form.items[duzenle]} onClose=${() => setDuzenle(null)}
+      onSave=${async v => { const i = duzenle; setDuzenle(null); kalemDegis(i, v._katalogaDon ? await katalogaDon(form.items[i]) : v); }} />`}
     ${modal === 'onizle' && html`<${Onizleme} teklif=${guncel()} onClose=${() => setModal(null)} />`}
     ${(modal === 'wa' || modal === 'mail') && html`<${MesajModal} tur=${modal} teklif=${{ ...t }} onClose=${() => setModal(null)} onLogged=${yukle} />`}
     ${modal === 'durum' && html`<${DurumModal} teklif=${t} onClose=${() => setModal(null)} onDone=${r => { setT(r); setForm(f => ({ ...f, status: r.status })); }} />`}
@@ -453,7 +568,7 @@ function Takip({ t, onDone }) {
   };
   return html`<div class="card"><div class="hd"><h2>Takip ve hatırlatma</h2></div><div class="bd frow">
     <div class="grid g2" style="grid-template-columns:150px 1fr">
-      <${Alan} label="Takip tarihi"><input class="in" type="date" value=${f.date} onInput=${e => set({ ...f, date: e.target.value })} /></${Alan}>
+      <${Alan} label="Takip tarihi"><${TarihGirdi} label="Takip tarihi" value=${f.date} onChange=${v => set({ ...f, date: v })} /></${Alan}>
       <${Alan} label="Not"><input class="in" value=${f.note} placeholder="Örn. fiyatı sor" onInput=${e => set({ ...f, note: e.target.value })} /></${Alan}>
     </div>
     <div class="btns"><button class="btn s d" onClick=${() => kaydet(false)} disabled=${!f.date}>${I.zil} Hatırlatma kaydet</button>

@@ -112,3 +112,16 @@ export const DURUMLAR = [
 ];
 export const DURUM_AD = Object.fromEntries(DURUMLAR);
 export const ACIK_DURUMLAR = ['iletildi', 'degerlendirmede', 'revizyon'];
+
+// Stok durumu teklif özelinde teyit edilir; gerçek stok verisi olmadığından varsayılan "teyit edilecek".
+export const STOK = [
+  ['teyit', 'Teyit edilecek'],
+  ['stokta', 'Stokta (teyitli)'],
+  ['kismi', 'Kısmi stok (teyitli)'],
+  ['siparis', 'Tedarik süreli'],
+];
+export const STOK_KODLARI = STOK.map(s => s[0]);
+export const STOK_AD = Object.fromEntries(STOK);
+export const STOK_TEYITLI = ['stokta', 'kismi'];
+// PDF'te müşteriye görünen metin
+export const STOK_PDF = { teyit: 'Sipariş onayında teyit edilir', stokta: 'Stokta', kismi: 'Kısmi stok', siparis: 'Tedarik süreli' };

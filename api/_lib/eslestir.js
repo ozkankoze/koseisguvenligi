@@ -126,7 +126,7 @@ function farklar(req, c) {
 
 function aday(c, puan, nedenler, uyarilar, code) {
   return {
-    code: code || c.it.code, catalog_code: c.it.code, name: c.it.name, img: c.it.img, type: c.it.type,
+    code: code || c.it.code, catalog_code: c.it.code, name: c.it.name, img: (code && c.it.variantImgs?.[code]) || c.it.img, type: c.it.type,
     score: Math.max(0, Math.min(100, Math.round(puan))), reasons: nedenler, warnings: uyarilar,
   };
 }

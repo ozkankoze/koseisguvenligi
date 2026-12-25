@@ -92,9 +92,17 @@
   ],
   "functions": {
     "api/admin.js": {
-      "includeFiles": "yonetim/data/katalog.json",
-      "maxDuration": 30,
-      "memory": 1024
+      "includeFiles": "urun*/**",
+      "maxDuration": 30
+    },
+    "api/cron-yedek.js": {
+      "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron-yedek",
+      "schedule": "15 0 * * *"
+    }
+  ]
 }

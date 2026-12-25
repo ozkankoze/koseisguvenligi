@@ -40,7 +40,8 @@ async function bootstrap() {
   const n = await one('SELECT count(*)::int n FROM users');
   if (n.n > 0) return;
   if (passwordProblem(pw)) { console.error('ADMIN_BOOTSTRAP_PASSWORD zayıf; yönetici oluşturulmadı.'); return; }
-  await q(`INSERT INTO users(email,name,role,pass_hash) VALUES ($1,$2,'yonetici',$3) ON CONFLICT DO NOTHING`,
+  // Ortam değişkeninde duran şifre kalıcı olmasın: ilk girişte değiştirmek zorunludur.
+  await q(`INSERT INTO users(email,name,role,pass_hash,must_change_password) VALUES ($1,$2,'yonetici',$3,true) ON CONFLICT DO NOTHING`,
     [email.toLowerCase(), process.env.ADMIN_BOOTSTRAP_NAME || 'Yönetici', hashPassword(pw)]);
 }
 
@@ -68,13 +69,14 @@ export default async function handler(req, res) {
     if (!route.public) {
       ctx.user = await currentUser(req, res);
       if (!ctx.user) throw new HttpError(401, 'Oturum açmanız gerekiyor.');
+      if (ctx.user.must_change_password && !route.sifreDegisiminde) throw new HttpError(403, 'Devam etmeden önce şifrenizi değiştirmeniz gerekiyor.');
     }
     const out = await route.fn(ctx);
     if (route.raw) return;
     send(200, out ?? { ok: true });
   } catch (e) {
     if (e instanceof HttpError) return send(e.status, { error: e.message, fields: e.fields });
-    if (e?.status === 503) return send(503, { error: 'Veritabanı bağlantısı yapılandırılmamış.' });
+    if (e?.status === 503) return send(503, { error: e.ortam ? `Güvenlik: ${e.message} Bağlantı ayarlarını kontrol edin.` : 'Veritabanı bağlantısı yapılandırılmamış.' });
     if (e?.code === '23505') return send(409, { error: 'Bu kayıt zaten var.' });
     console.error('[yonetim]', e);
     send(500, { error: 'Beklenmeyen bir hata oluştu.' });

@@ -17,7 +17,7 @@ async def main():
         pg = await ctx.new_page()
         hatalar = []
         pg.on('pageerror', lambda e: hatalar.append(str(e)))
-        pg.on('console', lambda m: hatalar.append(m.text) if m.type == 'error' and '401' not in m.text else None)
+        pg.on('console', lambda m: hatalar.append(m.text) if m.type == 'error' and '401' not in m.text and '422' not in m.text else None)  # 401: oturumsuz deneme, 422: taranmış PDF (beklenen)
 
         # yetkisiz erişim: panel giriş ekranını gösterir, veri sızmaz
         await pg.goto(BASE + '/yonetim/#/teklifler'); await pg.wait_for_timeout(800)
@@ -44,8 +44,13 @@ async def main():
         await pg.screenshot(path=f'{OUT}/dbg-musteri.png')
         kayit('Teklif ekranından yeni müşteri eklendi', await pg.locator('.modal').count() == 0 and await pg.locator('button:has-text("Değiştir")').count() == 1)
 
-        await pg.fill('input[type=date] >> nth=0', '2026-12-25')
-        await pg.fill('input[type=date] >> nth=1', '2026-12-31')
+        # tarih girişi GG.AA.YYYY (tarayıcı dilinden bağımsız)
+        t1 = pg.locator('input[data-tarih] >> nth=0'); t2 = pg.locator('input[data-tarih] >> nth=1')
+        await t1.fill(''); await t1.type('25122026'); await t2.fill(''); await t2.type('31122026')
+        kayit('Tarih alanları GG.AA.YYYY biçiminde', await t1.input_value() == '25.12.2026' and await t2.input_value() == '31.12.2026', f'{await t1.input_value()} / {await t2.input_value()}')
+        await t2.fill(''); await t2.type('31022026'); await pg.locator('label:has-text("KDV oranı") input').click(); await pg.wait_for_timeout(200)
+        kayit('Geçersiz tarih (31.02.2026) uyarı verir', await pg.locator('text=Geçerli bir tarih yazın').count() >= 1)
+        await t2.fill(''); await t2.type('31122026')
         await pg.click('.seg button:has-text("USD")')
         await pg.locator('label:has-text("KDV oranı") input').fill('20')
 
@@ -61,12 +66,28 @@ async def main():
             satir = pg.locator('.items .it:not(.head)').last
             await satir.locator('input[aria-label="Adet"]').fill(adet)
             await satir.locator('input[aria-label="Birim fiyat"]').fill(fiyat)
-            await satir.locator('input[aria-label="Stok durumu"]').fill('Stokta')
+            if kod != 'BD-G01-RED': await satir.locator('select[aria-label="Stok durumu"]').select_option('stokta')
             await satir.locator('input[aria-label="Teslim süresi"]').fill('Aynı gün kargo')
         kodlar = [ (await x.inner_text()).strip() for x in await pg.locator('.items .it:not(.head) .code').all()]
         kayit('7 ürün katalogdan kodla eklendi', kodlar == [h[0] for h in HISAR], ', '.join(kodlar))
         gorsel = await pg.locator('.items .it:not(.head) img.th').count()
         kayit('Ürün görselleri otomatik geldi', gorsel == 7, f'{gorsel}/7')
+        varsayilan = await pg.locator('.items .it:not(.head)').last.locator('select[aria-label="Stok durumu"]').input_value()
+        kayit('Stok varsayılanı "teyit edilecek" (otomatik stok garantisi yok)', varsayilan == 'teyit', varsayilan)
+
+        # teklife özel ad / açıklama / görsel (katalog değişmez)
+        d24 = pg.locator('.items .it:not(.head)').nth(3)
+        await d24.locator('button:has-text("düzenle")').click(); await pg.wait_for_selector('.modal textarea')
+        md = pg.locator('.modal')
+        await md.locator('label:has-text("Ürün adı") input').fill('Minyatür Devre Kesici Kilidi (Beyaz, BD-D24W)')
+        await md.locator('textarea').fill('Renk: Beyaz\nKilit deliği: Ø8,6 mm\nUyum: 12 mm\'ye kadar otomat kolları')
+        await md.locator('button:has-text("Katalogdan seç")').click(); await pg.wait_for_timeout(500)
+        await md.locator('.gsec input').fill('BD-D25'); await pg.wait_for_timeout(300)
+        await md.locator('.gopt').first.click()
+        await md.locator('input[type=file]').set_input_files('test/fixtures/ornek-gorsel.png'); await pg.wait_for_timeout(1200)
+        await pg.screenshot(path=f'{OUT}/14-kalem-duzenle.png')
+        await md.locator('button:has-text("Teklifte kullan")').click(); await pg.wait_for_timeout(300)
+        kayit('Kalem teklife özel düzenlendi', await d24.locator('.badge:has-text("Teklife özel")').count() == 1 and 'Beyaz' in await d24.inner_text())
 
         await pg.locator('label:has-text("Ödeme") input').fill('Peşin')
         await pg.locator('label:has-text("Kargo") input').fill('Alıcı ödemeli')
@@ -93,8 +114,13 @@ async def main():
         k3 = await surukle(1, 0)
         if k3[:2] != ['BD-D01', 'BD-D02']: k3 = await surukle(0, 1, yukari=False)
         kayit('Sürükle-bırak ile eski sıraya dönüş', k3 == [h[0] for h in HISAR], ', '.join(k3))
-        await pg.click('button:has-text("Kaydet")'); await pg.wait_for_timeout(1200)
+        await pg.click('button:has-text("Kaydet")'); await pg.wait_for_timeout(1500)
         baslik = await pg.locator('.top h1').inner_text()
+        src = await pg.locator('.items .it:not(.head) img.th').nth(3).get_attribute('src')
+        srcs = [await x.get_attribute('src') for x in await pg.locator('.items .it:not(.head) img.th').all()]
+        kayit('Görseller teklif sürümüne sabitlendi', len(srcs) == 7 and all('r=image&id=' in x for x in srcs), src)
+        teyit = await pg.locator('.items .it:not(.head)').first.locator('.stok small').inner_text()
+        kayit('Stok teyidi kullanıcı ve zamanla kaydedildi', 'Teyit:' in teyit and re.search(r'\d\d\.\d\d\.\d{4} \d\d:\d\d', teyit) is not None, teyit)
         kayit('Teklif kaydedildi, numara atandı', bool(re.match(r'TKL-2026-\d{4}$', baslik)), baslik)
         await pg.screenshot(path=f'{OUT}/03-teklif-olusturucu.png', full_page=True)
 
@@ -102,7 +128,7 @@ async def main():
         await pg.click('button:has-text("Önizleme")')
         await pg.wait_for_selector('.pv canvas', timeout=30000); await pg.wait_for_timeout(800)
         sayfa = await pg.locator('.pv canvas').count()
-        kayit('Canlı PDF önizleme açıldı', sayfa >= 1, f'{sayfa} sayfa')
+        kayit('7 kalemlik teklif tek A4 sayfasına sığıyor', sayfa == 1, f'{sayfa} sayfa')
         await pg.screenshot(path=f'{OUT}/05-pdf-onizleme.png')
         await pg.click('.modal .mh button[aria-label=Kapat]')
 
@@ -114,7 +140,11 @@ async def main():
         # WhatsApp metni hazırlama (gönderim yok)
         await pg.click('button:has-text("WhatsApp mesajı")'); await pg.wait_for_selector('.modal textarea')
         wa = await pg.locator('.modal textarea').input_value()
-        kayit('WhatsApp metni hazırlandı (otomatik gönderim yok)', '82,50 USD + KDV' in wa and baslik in wa)
+        kayit('WhatsApp taslağında varsayılan olarak fiyat yok', baslik in wa and 'USD' not in wa and 'Toplam' not in wa)
+        await pg.locator('.modal [data-fiyat-ekle]').check(); await pg.wait_for_timeout(200)
+        wa2 = await pg.locator('.modal textarea').input_value()
+        kayit('İstenirse fiyat eklenebiliyor', '82,50 USD + KDV' in wa2)
+        await pg.locator('.modal [data-fiyat-ekle]').uncheck(); await pg.wait_for_timeout(200)
         link = await pg.locator('.modal a:has-text("WhatsApp")').get_attribute('href')
         kayit('WhatsApp bağlantısı yalnızca taslak açar', link.startswith('https://wa.me/905320000000?text='))
         await pg.screenshot(path=f'{OUT}/06-whatsapp-metni.png')
@@ -122,7 +152,11 @@ async def main():
 
         # durum: müşteriye iletildi -> düzenleme kilitlenir
         await pg.click('button:has-text("Durum: Taslak")')
-        await pg.locator('.modal select').select_option('iletildi'); await pg.click('.modal button:has-text("Kaydet")'); await pg.wait_for_timeout(800)
+        await pg.locator('.modal select').select_option('iletildi'); await pg.click('.modal button:has-text("Kaydet")'); await pg.wait_for_timeout(500)
+        uyari = await pg.locator('text=Stok teyidi yapılmamış kalemler var').count()
+        kayit('Teyitsiz stokla gönderimde uyarı çıkıyor', uyari == 1)
+        await pg.screenshot(path=f'{OUT}/15-stok-uyarisi.png')
+        await pg.click('.modal button:has-text("Yine de devam et")'); await pg.wait_for_timeout(900)
         kayit('Gönderilen teklif salt okunur olur', await pg.locator('text=gönderilmiş sürüm korunur').count() == 1)
 
         # pano
@@ -138,6 +172,23 @@ async def main():
         kayit('Excel talep listesi analiz edildi', await pg.locator('.ln').count() == 10, f"{await pg.locator('.ln').count()} satır")
         kayit('Teklif oluşturma, müşteri ve onay olmadan pasif', await pg.locator('button:has-text("onaylı satırla teklif oluştur")').is_disabled())
         await pg.screenshot(path=f'{OUT}/07-talep-analizi.png', full_page=True)
+
+        # taranmış PDF: yerel OCR, kontrol onayı olmadan analize gönderilmez
+        await pg.goto(BASE + '/yonetim/#/talepler'); await pg.wait_for_selector('text=Yeni talep listesi')
+        await pg.locator('input[type=file]').set_input_files('test/fixtures/taranmis-talep.pdf')
+        await pg.wait_for_selector('text=Yerel OCR ile oku', timeout=20000)
+        kayit('Taranmış PDF algılandı, yerel OCR önerildi', True)
+        await pg.click('.modal button:has-text("Yerel OCR ile oku")')
+        await pg.wait_for_selector('[data-ocr-metin]', timeout=180000)
+        metin = await pg.locator('[data-ocr-metin]').input_value()
+        kayit('OCR metni tarayıcıda okundu (kodlar ve adetler)', all(k in metin for k in ['BD-G01-RED', 'BD-D01', 'BD-F01', 'BD-K01']), metin.replace('\n', ' | ')[:160])
+        kayit('Kontrol onayı olmadan analize gönderilemez', await pg.locator('.modal button:has-text("Analize gönder")').is_disabled())
+        await pg.screenshot(path=f'{OUT}/16-ocr.png')
+        await pg.locator('[data-ocr-kontrol]').check(); await pg.click('.modal button:has-text("Analize gönder")')
+        await pg.wait_for_selector('text=yerel OCR', timeout=30000); await pg.wait_for_timeout(600)
+        bekleyen_ocr = await pg.locator('.ln').count()
+        kayit('OCR satırları tek tek onay bekliyor (toplu onay yok)', bekleyen_ocr >= 3 and await pg.locator('text=OCR ile okundu').count() >= 3, f'{bekleyen_ocr} satır')
+        await pg.screenshot(path=f'{OUT}/17-ocr-talep.png', full_page=True)
 
         # müşteriler
         await pg.goto(BASE + '/yonetim/#/musteriler'); await pg.wait_for_selector('text=Hisar Makina'); await pg.wait_for_timeout(300)
