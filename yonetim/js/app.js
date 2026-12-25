@@ -4,6 +4,7 @@ import { Teklifler, TeklifSayfasi } from './sayfa-teklif.js';
 import { Musteriler, MusteriSayfasi } from './sayfa-musteri.js';
 import { Talepler, TalepSayfasi } from './sayfa-talep.js';
 import { Ayarlar, Gecmis } from './sayfa-ayar.js';
+import { UrunBilgi, UrunBilgiSayfasi } from './sayfa-urunbilgi.js';
 
 function Giris({ onLogin }) {
   const [f, set] = useState({ email: '', password: '' });
@@ -65,6 +66,7 @@ const MENU = [
   ['/teklifler', 'Teklifler', I.teklif],
   ['/musteriler', 'Müşteriler', I.musteri],
   ['/talepler', 'Talep analizi', I.talep],
+  ['/urun-bilgi', 'Ürün bilgisi', I.kalkan],
   ['/gecmis', 'İşlem geçmişi', I.gecmis],
   ['/ayarlar', 'Ayarlar', I.ayar],
 ];
@@ -83,6 +85,8 @@ function Uygulama({ user, onLogout }) {
   else if (a === 'musteri') page = html`<${MusteriSayfasi} key=${b} id=${b} />`;
   else if (a === 'talepler') page = html`<${Talepler} />`;
   else if (a === 'talep') page = html`<${TalepSayfasi} key=${b} id=${b} />`;
+  else if (a === 'urun-bilgi' && b) page = html`<${UrunBilgiSayfasi} key=${b} kod=${decodeURIComponent(b)} user=${user} />`;
+  else if (a === 'urun-bilgi') page = html`<${UrunBilgi} />`;
   else if (a === 'gecmis') page = html`<${Gecmis} />`;
   else if (a === 'ayarlar') page = html`<${Ayarlar} user=${user} />`;
   else page = html`<${Pano} />`;

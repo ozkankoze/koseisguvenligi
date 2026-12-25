@@ -1,0 +1,86 @@
+// Talep analizi: belge → yapılandırılmış talep satırları → bilgi tabanıyla ürün önerisi.
+import { pdfTalepOku } from './pdfyapi.js';
+import { satirlariTamamla, bolumleriAyir, hucreliTablo, adetOku, BOLUM_RE } from './tablo.js';
+import { readXlsx, readCsv } from '../xlsx.js';
+import { urunOner } from '../bilgi/motor.js';
+import { norm } from '../bilgi/sozluk.js';
+import { HttpError } from '../valid.js';
+
+// Başlıksız metin (yapıştırma / OCR): her satır bir kalem; "N adet" yalnızca satır sonunda adet sayılır;
+// parantezle ya da küçük harfle başlayan devam satırları önceki kaleme eklenir; koşul bölümü ayrılır.
+export function metinTablosu(text) {
+  const lines = String(text || '').split(/\r?\n/).map(l => l.replace(/\s+$/, '')).filter(l => l.trim());
+  const satirlar = [], parcalar = [];
+  let bitti = false;
+  for (const l of lines) {
+    const t = l.trim();
+    if (bitti || BOLUM_RE.test(t)) { bitti = true; parcalar.push({ text: t, sonra: true }); continue; }
+    const n = norm(t);
+    if (/^(sira|no|urun|malzeme|kod)\b.*\b(adet|miktar)\b/.test(n)) continue; // başlık satırı
+    if (/^(genel )?toplam\b/.test(n)) continue;
+    const m = t.match(/^(.*?)[\s|;:,-]+(\d+(?:[.,]\d+)?)\s*(adet|ad\.?|pcs|pc|takım|takim|set|kutu|paket)\.?\s*$/i);
+    const onceki = satirlar[satirlar.length - 1];
+    if (!m && onceki && (/^[(\-–•·]/.test(t) || /^[a-zçğıöşü]/.test(t))) { onceki.ad += ' ' + t; onceki.ham += ' ' + t; continue; }
+    let ad = m ? m[1] : t; const a = m ? adetOku(`${m[2]} ${m[3]}`) : { adet: null, birim: null, ham: '', kesin: false };
+    ad = ad.replace(/^\s*\d{1,3}[).-]?\s+/, '').split(/\t|\s{3,}|\s\|\s/).map(x => x.trim()).filter(Boolean).join(' · ');
+    satirlar.push({ sira: String(satirlar.length + 1), ad, kod: null, teknik: null, adet: a.adet, birim: a.birim, adet_ham: a.ham, adet_kesin: !!a.kesin && a.adet !== null, ham: t.slice(0, 500) });
+  }
+  return { satirlar, bolumler: bolumleriAyir(parcalar), yontem: 'metin satırları' };
+}
+
+export async function talepAnaliz({ buf = null, ext = '', text = null }, taban) {
+  let tablo = null;
+  const uyarilar = [];
+  if (text) tablo = metinTablosu(text);
+  else if (buf.slice(0, 5).toString() === '%PDF-') {
+    const r = await pdfTalepOku(buf);
+    if (r) {
+      tablo = { satirlar: satirlariTamamla(r.kayitlar, r.kolonlar), bolumler: bolumleriAyir(r.bolumler), yontem: r.yontem, kolonlar: r.kolonlar.map(k => ({ rol: k.rol, baslik: k.baslik })) };
+      uyarilar.push(...r.uyarilar);
+    } else {
+      // tablo başlığı bulunamadı: metni satır satır oku, kullanıcıyı uyar
+      const { readPdf } = await import('../pdftext.js');
+      const sheets = await readPdf(buf);
+      tablo = metinTablosu(sheets.flatMap(s => s.rows.map(r => r.join('    '))).join('\n'));
+      tablo.yontem = 'başlıksız PDF (metin satırları)';
+      uyarilar.push('PDF\'te tablo başlığı (ürün / adet sütunları) bulunamadı; kalemler metin satırlarından çıkarıldı. Satırları belgeyle karşılaştırın.');
+    }
+  } else if (buf.readUInt32LE(0) === 0x04034b50) {
+    tablo = hucreliTablo(readXlsx(buf));
+    if (!tablo) throw new HttpError(422, 'Excel dosyasında tablo başlığı (ürün adı / kodu ve adet sütunları) bulunamadı.');
+  } else if (buf.readUInt32LE(0) === 0xe011cfd0) {
+    throw new HttpError(415, 'Eski Excel (.xls) biçimi desteklenmiyor. Dosyayı Excel\'de "XLSX" olarak kaydedip yükleyin.');
+  } else if (['csv', 'txt', 'tsv'].includes(ext)) {
+    const sheets = readCsv(buf.toString('utf8').replace(/^\uFEFF/, ''));
+    tablo = hucreliTablo(sheets) || metinTablosu(buf.toString('utf8'));
+  } else throw new HttpError(415, 'Desteklenen dosyalar: PDF, XLSX, CSV.');
+
+  if (!tablo.satirlar.length) throw new HttpError(422, 'Belgede ürün satırı bulunamadı.');
+  if (tablo.satirlar.length > 300) throw new HttpError(422, 'Bir talepte en fazla 300 kalem analiz edilebilir.');
+  const eksikAdet = tablo.satirlar.filter(s => s.adet === null).length;
+  if (eksikAdet) uyarilar.push(`${eksikAdet} kalemde adet okunamadı; teklife aktarmadan önce adedi elle girin.`);
+  const satirlar = tablo.satirlar.map(s => ({ ...s, oneri: urunOner({ ad: s.ad || '', teknik: s.teknik || '', model: s.kod || '' }, taban) }));
+  return { satirlar, bolumler: tablo.bolumler, yontem: tablo.yontem, kolonlar: tablo.kolonlar || null, uyarilar };
+}
+
+// Motor sonucu → veritabanı satırı alanları
+export function satirKaydi(s) {
+  const o = s.oneri;
+  const ilk = o.adaylar[0];
+  const kind = !ilk ? 'yok' : ilk.durum === 'tam' ? (ilk.kod_esles ? 'birebir' : 'tam') : ilk.durum;
+  const uyar = [...o.uyarilar];
+  if (s.adet === null) uyar.unshift('Adet okunamadı — elle girin');
+  else if (!s.adet_kesin) uyar.unshift(`Adet belirsiz: "${s.adet_ham}"`);
+  if (ilk && ilk.farkli.length) uyar.push(...ilk.farkli.map(f => `${f.ad}: talep ${f.talep}, ${ilk.kod} ${f.urun}`));
+  if (ilk && ilk.eksik.some(x => x.kritik)) uyar.push(...ilk.eksik.filter(x => x.kritik).map(x => `${x.ad}: talep ${x.talep}, ${ilk.kod} için kaynakta ${x.aciklama || 'bilgi yok'} — teyit edin`));
+  // listede gösterilecek kısa aday özeti (eski arayüz uyumu)
+  const candidates = o.adaylar.map(a => ({ code: a.kod, catalog_code: a.aile_kodu, name: a.ad, img: a.gorsel, score: a.guven, durum: a.durum, type: a.kategori }));
+  return {
+    raw: s.ham || [s.ad, s.teknik].filter(Boolean).join(' | '),
+    req_code: s.kod || o.kodlar.ic[0] || o.kodlar.dis[0] || null, req_desc: [s.ad, s.teknik].filter(Boolean).join(' · ').slice(0, 1000),
+    qty: s.adet, attrs: o.talep_ozellik, candidates, suggestion: ilk && kind !== 'yok' ? ilk.kod : null, match_kind: kind,
+    confidence: ilk ? ilk.guven : 0, warnings: [...new Set(uyar)],
+    seq: s.sira, req_name: s.ad, req_tech: s.teknik, unit: s.birim, qty_raw: s.adet_ham || null, qty_certain: !!s.adet_kesin, page: s.sayfa || null, image: s.gorsel || null,
+    analysis: o,
+  };
+}

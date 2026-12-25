@@ -261,26 +261,30 @@ test('Excel talebi: Hisar listesi birebir eşleşir, onay olmadan teklife aktar�
   assert.equal((await yon.req('request.line', { body: { line_id: r.lines[0].id, decision: 'haric' } })).status, 409, 'dönüşen talep kilitlenir');
 });
 
-test('karışık liste: muadil/belirsiz ayrımı, uyarılar, onaysız satır teklife girmez', async () => {
+test('karışık liste: tam/muadil/eksik/yok ayrımı, farklar açıkça yazılır, onaysız satır teklife girmez', async () => {
   const up = ok(await yukle('karisik-talep.xlsx', { customer_id: hisarMusteri.id }));
   const r = ok(await yon.req('request', { params: { id: up.id } }));
+  assert.equal(r.lines.length, 10);
   const by = s => r.lines.find(l => l.raw.includes(s));
-  assert.equal(by('S31').match_kind, 'muadil'); assert.ok(by('S31').confidence <= 80);
-  assert.ok(by('S31').warnings.some(w => w.includes('katalogda yok')));
-  assert.equal(by('Hidrolik').match_kind, 'yok');
+  // harici marka/kod: tek başına uyum sayılmaz; teyit edilmeyen kritik özellik uyarısı
+  const s31 = by('S31');
+  assert.equal(s31.suggestion, 'BD-G01-RED'); assert.notEqual(s31.match_kind, 'birebir'); assert.notEqual(s31.match_kind, 'tam');
+  assert.ok(s31.warnings.some(w => w.includes('Kilit kolu')));
+  assert.equal(by('Hidrolik').match_kind, 'yok'); assert.equal(by('Hidrolik').suggestion, null);
+  // katalog kodu verilmiş ama özellikler çelişiyor: birebir sayılmaz, farklar listelenir
   const mavi = by('alüminyum 76 mm mavi');
-  assert.equal(mavi.match_kind, 'birebir');
-  assert.ok(mavi.warnings.some(w => w.startsWith('Malzeme')) && mavi.warnings.some(w => w.startsWith('Ölçü')) && mavi.warnings.some(w => w.startsWith('Renk')));
-  assert.ok(mavi.confidence < 70);
-  assert.ok(by('G01-RED |').warnings.some(w => w.includes('öneki')));
-  const kel = by('Kelebek'); assert.equal(kel.match_kind, 'muadil'); assert.ok(kel.candidates[0].type.includes('Vana'));
-  assert.ok(r.lines.every(l => l.match_kind === 'birebir' || l.confidence <= 80), 'muadil güveni %80 üstüne çıkmaz');
-  // birebir onayı yalnız kod eşleşmesinde
-  assert.equal((await yon.req('request.line', { body: { line_id: by('S31').id, decision: 'onaylandi' } })).status, 400);
-  // toplu onay uyarılı birebirleri atlar
+  assert.equal(mavi.match_kind, 'muadil'); assert.ok(mavi.confidence <= 50);
+  for (const k of ['Renk', 'Malzeme', 'Kelepçe (kilit kolu) yüksekliği']) assert.ok(mavi.warnings.some(w => w.startsWith(k)), k);
+  // öneksiz kod: eşleşir ama teyit uyarısı taşır (toplu onaya girmez)
+  const g = by('G01-RED |'); assert.equal(g.match_kind, 'birebir'); assert.ok(g.warnings.some(w => w.includes('öneki')));
+  const kel = by('Kelebek'); assert.equal(kel.suggestion, 'BD-BVL31'); assert.equal(kel.analysis.aile, 'vana');
+  assert.ok(kel.analysis.adaylar.every(a => !['BD-F01', 'BD-F05'].includes(a.kod)), 'küresel vana kilidi kelebek talebine önerilmez');
+  assert.ok(r.lines.every(l => l.analysis && Array.isArray(l.analysis.adaylar)), 'her satırda gerekçeli analiz');
+  // kesin onay yalnızca tam / birebir önerilere
+  assert.equal((await yon.req('request.line', { body: { line_id: s31.id, decision: 'onaylandi' } })).status, 400);
+  assert.equal((await yon.req('request.line', { body: { line_id: mavi.id, decision: 'onaylandi' } })).status, 400);
   const t = ok(await yon.req('request.approveExact', { body: { id: up.id } })); assert.equal(t.approved, 0);
-  // muadil onayı + elle seçim
-  ok(await yon.req('request.line', { body: { line_id: by('S31').id, decision: 'muadil_onaylandi', code: by('S31').suggestion } }));
+  ok(await yon.req('request.line', { body: { line_id: s31.id, decision: 'muadil_onaylandi', code: s31.suggestion } }));
   ok(await yon.req('request.line', { body: { line_id: kel.id, decision: 'manuel', code: 'BD-F36-1' } }));
   assert.equal((await yon.req('request.line', { body: { line_id: kel.id, decision: 'manuel', code: 'UYDURMA-1' } })).status, 400);
   const q = ok(await yon.req('request.toQuote', { body: { id: up.id, currency: 'TRY' } }));
@@ -291,20 +295,33 @@ test('karışık liste: muadil/belirsiz ayrımı, uyarılar, onaysız satır tek
   assert.ok(tq.internal_note.includes('8 satır onaylanmadığı için aktarılmadı'));
 });
 
-test('PDF ve CSV talepleri okunur; metin yapıştırma çalışır', async () => {
+test('PDF ve CSV talepleri okunur; metin yapıştırma çalışır; koşullar ayrı kaydedilir', async () => {
   const p = ok(await yukle('talep.pdf'));
   const r = ok(await yon.req('request', { params: { id: p.id } }));
   assert.equal(r.lines.length, 5);
-  assert.deepEqual(r.lines.map(l => l.match_kind), ['birebir', 'birebir', 'muadil', 'birebir', 'belirsiz']);
+  assert.deepEqual(r.lines.map(l => l.match_kind), ['birebir', 'birebir', 'muadil', 'birebir', 'yok']);
   assert.deepEqual(r.lines.map(l => Number(l.qty)), [12, 4, 3, 2, 1]);
+  assert.ok(r.lines[4].warnings.some(w => w.includes('BD-ZZ99 katalogda bulunamadı')));
   const dosya = await yon.req('request.file', { params: { id: p.id } });
   assert.equal(dosya.status, 200); assert.equal(dosya.data.slice(0, 5).toString(), '%PDF-');
   const c = ok(await yukle('talep.csv'));
   const rc = ok(await yon.req('request', { params: { id: c.id } }));
-  assert.equal(rc.lines.length, 3); assert.equal(rc.lines[2].match_kind, 'muadil');
+  assert.equal(rc.lines.length, 3); assert.equal(rc.lines[2].suggestion, 'BD-Q01');
+  const h = ok(await yukle('hisar-benzeri.pdf'));
+  const rh = ok(await yon.req('request', { params: { id: h.id } }));
+  assert.equal(rh.lines.length, 7); assert.equal(rh.lines.reduce((s, l) => s + Number(l.qty), 0), 19);
+  assert.deepEqual(rh.lines.slice(0, 2).map(l => l.suggestion), ['BD-D01', 'BD-D02']);
+  assert.ok(rh.sections.some(b => b.tur === 'kosullar'));
+  assert.ok(rh.lines.every(l => l.req_code !== 'TIPI2' && l.req_code !== 'X50'));
   const tx = ok(await yon.req('request.upload', { body: { text: 'BD-G01-RED kırmızı asma kilit  10 adet\nKüresel vana kilidi DN25  4 adet' } }));
   const rt = ok(await yon.req('request', { params: { id: tx.id } }));
-  assert.deepEqual(rt.lines.map(l => [l.match_kind, Number(l.qty)]), [['birebir', 10], ['muadil', 4]]);
+  assert.deepEqual(rt.lines.map(l => [l.match_kind, Number(l.qty)]), [['birebir', 10], ['tam', 4]]);
+  // adetsiz satır teklife aktarılamaz
+  const ta = ok(await yon.req('request.upload', { body: { text: 'Küresel vana kilidi DN25' } }));
+  const ra = ok(await yon.req('request', { params: { id: ta.id } }));
+  assert.equal(ra.lines[0].qty, null);
+  ok(await yon.req('request.line', { body: { line_id: ra.lines[0].id, decision: 'onaylandi' } }));
+  assert.equal((await yon.req('request.toQuote', { body: { id: ta.id, currency: 'TRY' } })).status, 400);
 });
 
 test('kötü dosyalar reddedilir', async () => {

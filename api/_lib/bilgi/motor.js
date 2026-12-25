@@ -1,0 +1,282 @@
+// Ürün önerme motoru. Sıra:
+//  1) gerçek ürün koduyla birebir eşleşme  2) ürün ailesi / tipi  3) kritik teknik özellikler
+//  4) ölçü, renk, malzeme, varyant  5) eş anlamlı ifadelerle metin benzerliği (yalnızca sıralamada)  6) aday sıralaması
+// Kritik bir özellik uyuşmuyorsa aday elenir (puanı ne olursa olsun). Ortak genel kelimeler uyumluluk sayılmaz.
+// Hiçbir sonuç otomatik onaylanmaz; nihai karar kullanıcıdadır.
+import { AILELER, norm, GENEL } from './sozluk.js';
+import { ozellikCikar, OZELLIKLER, degerYaz } from './ozellik.js';
+import { PROFIL, adaylar as adayListesi } from './tabani.js';
+import { kodAnahtar } from '../katalog.js';
+
+// Tanımlayıcı özellik grupları: talep bunlardan birini tam karşılıyorsa "tam uyumlu" olabilir
+const YETERLI = {
+  asma: [['cene_malzeme', 'kelepce_yukseklik']], salter: [['salter_sinif', 'pin'], ['salter_sinif', 'kol_genislik']],
+  vana: [['vana_tipi', 'vana_dn']], hasp: [['iletken_degil', 'kelepce_cap'], ['iletken_degil', 'cene_acikligi'], ['malzeme', 'cene_acikligi']],
+  fis: [['fis_tipi', 'fis_olcu'], ['fis_tipi', 'kablo_cap']], kablo: [['kablo_uzunluk', 'kablo_cap']], istasyon: [['kapasite']],
+  set: [['parca']], kutu: [['kapasite']], etiket: [],
+};
+// Her ailede talepte belirtilmesi beklenen bilgiler (eksikse kullanıcıya söylenir)
+const TALEPTE_BEKLENEN = {
+  asma: ['cene_malzeme', 'kelepce_yukseklik', 'renk', 'anahtar'], salter: ['salter_sinif', 'pin'], vana: ['vana_tipi', 'vana_dn'],
+  hasp: ['iletken_degil', 'kelepce_cap', 'kapasite'], fis: ['fis_tipi', 'fis_olcu'], kablo: ['kablo_uzunluk', 'kablo_cap'],
+  istasyon: ['kapasite'], set: ['parca'], kutu: ['kapasite'], etiket: [],
+};
+
+// ---- aile tespiti
+const AILE_KURAL = [
+  ['set', /(eked|loto|elektrik(sel)?|mekanik(sel)?|vana|pnomatik|kisisel|grup|mini|universal|elektrikci|kilitleme|istasyon) seti\b|(eked|loto|elektrik(sel)?|mekanik(sel)?|mini|universal) kiti\b|lockout (kit|set)|loto (kit|set)|\b\d+ parca/, 6],
+  ['istasyon', /istasyon|station|kilit panosu|golge pano|shadow board|kilit (dolabi|askisi)|aski ekipman|kilit saklama|anahtar (yonetim|dolabi|panosu)|key (cabinet|management)/, 6],
+  ['kutu', /grup (kilit(leme)? )?kutu|(?<!(fis|fisi|priz|plug) )kilit(leme)? kutusu(?! seti)|lock ?box|(eked|loto|kilitleme|bel) cantasi|pouch|lockout bag/, 5],
+  ['etiket', /uyari etiketi|eked etiketi|kilitleme etiketi|askili (uyari )?etiket|iskele etiketi|\btag\b|levha/, 5],
+  ['hasp', /coklandir|coklayici|\bhasp\b|makas(li)? kilit|termik salter kilit/, 5],
+  ['vana', /vana|valve|\bdn ?\d|kor flans|blind flange|gaz tupu|tup vana/, 4],
+  ['fis', /\bfis\b|fisi\b|fis kilid|plug lock|pnomatik|pneumatic|hava baglanti|quick ?coupl|priz|socket|varil|drum|glad ?hand|guc kablosu|gaz tupu|tup vana/, 4],
+  ['salter', /salter|sarter|sigorta|devre kesici|breaker|\bmcb\b|\bmccb\b|\bmcbb\b|otomat|kacak akim|izolator|\btblo\b|pin ?(out|in)|\bpos\b|\bpis\b|\bpow\b|buton|push ?button|acil stop|e-?stop|duvar anahtari|pendant|vinc kumanda|kumanda kilif/, 4],
+  ['kablo', /kablo(lu)? kilitleme|kablolu kilit(?!.*asma)|cable lockout|cable lock/, 4],
+  ['asma', /asma ?kili[td]|padlock|emniyet kilid|kisisel kilit(?!leme)/, 3],
+];
+export function aileTespit(metin) {
+  const n = norm(metin);
+  const puan = {};
+  for (const [a, re, w] of AILE_KURAL) if (re.test(n)) puan[a] = (puan[a] || 0) + w;
+  // "asma kilit" başka ürünle birlikte geçiyorsa (istasyon / set / kutu) ana ürün o olur
+  if (puan.asma && (puan.set || puan.istasyon || puan.kutu || puan.hasp)) delete puan.asma;
+  // "kablolu asma kilit" bir asma kilittir
+  if (puan.kablo && /asma ?kili[td]|padlock/.test(n)) delete puan.kablo;
+  // şalter kelimesi fiş / vana kilidi tarifinde yan anlamda geçebilir; ürün adının başındaki ifade önceliklidir
+  const list = Object.entries(puan).sort((a, b) => b[1] - a[1]);
+  if (!list.length) return { aile: null, alternatif: [], puan: {} };
+  if (list.length > 1 && list[0][1] === list[1][1]) {
+    // eşitlikte ilk geçen ifade (ürün adı genelde başta)
+    const yer = a => { const r = AILE_KURAL.find(x => x[0] === a)[1]; const m = n.match(r); return m ? m.index : 1e9; };
+    list.sort((x, y) => (y[1] - x[1]) || (yer(x[0]) - yer(y[0])));
+  }
+  return { aile: list[0][0], alternatif: list.slice(1).map(x => x[0]), puan };
+}
+
+// ---- kod ayıklama (boşlukla ayrılmış parçalar asla birleştirilmez)
+const STANDART = /^(DN|PN|IP|TS|EN|ISO|DIN|IEC|NFPA|OSHA|AISI|ANSI|BS|CEE|UV|PA|PP|PC|ABS|PVC|PE|HDPE|SS|MCB|MCCB|POS|PIS|POW|TBLO|KD|KA|MK|KAMK|LOTO|EKED|CNC|LED|USB|DC|AC|M\d)$/;
+export function kodlariAyikla(metin) {
+  const up = String(metin || '').toUpperCase().replace(/[‐‑‒–—―]/g, '-');
+  const ic = [], dis = [];
+  for (const m of up.matchAll(/(?<![A-Z0-9-])([A-Z]{1,6}\d{0,6}[A-Z]{0,4}(?:-[A-Z0-9]{1,8}){1,4}|[A-Z]{1,4}\d{2,6}[A-Z]{0,4})(?![A-Z0-9-])/g)) {
+    const t = m[1];
+    if (!/\d/.test(t) && !/^BD-/.test(t) && !/-[A-Z]{2,}\d|-\d/.test(t)) { if (!/[A-Z]+-[A-Z]+-[A-Z0-9]+/.test(t)) continue; }
+    if (STANDART.test(t.split('-')[0]) && !t.startsWith('BD-')) continue;
+    if (/^(DN|PN|M)\d+$/.test(t)) continue;
+    if (t.startsWith('BD-')) ic.push(t); else if (t.length >= 4 && /[A-Z]/.test(t) && /\d|-[A-Z]{2,}/.test(t)) dis.push(t);
+  }
+  return { ic: [...new Set(ic)], dis: [...new Set(dis)] };
+}
+
+// ---- metin benzerliği (eş anlamlılar normalize edilir; genel kelimeler sayılmaz)
+const KANON = [
+  [/evrensel|universal|univ/g, 'universal'], [/coklandir\w*|coklayici\w*|hasp/g, 'hasp'], [/dielektrik|iletken olmayan|non conductive|nonconductive/g, 'dielektrik'],
+  [/minyatur|mini/g, 'mini'], [/sarter|salter|breaker/g, 'salter'], [/padlock|asma kilit\w*/g, 'asmakilit'], [/plug|fis\w*/g, 'fis'],
+];
+function belirteçler(t) {
+  let n = norm(t);
+  for (const [re, k] of KANON) n = n.replace(re, k);
+  return new Set(n.replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 2 && !GENEL.has(w) && !/^\d+$/.test(w)).map(w => w.slice(0, 6)));
+}
+const benzerlik = (a, b) => { if (!a.size || !b.size) return 0; let k = 0; for (const x of a) if (b.has(x)) k++; return k / Math.min(a.size, b.size + 2); };
+
+// ---- özellik karşılaştırma: { durum: 'esles'|'farkli'|'kismi'|'bilinmiyor', aciklama }
+const yakin = (a, b, tol) => Math.abs(a - b) <= tol;
+function karsilastir(key, t, u, aile) {
+  const tv = t.deger, uv = u?.deger;
+  if (!u) return { durum: 'bilinmiyor' };
+  const tanim = OZELLIKLER[key];
+  if (tanim.tur === 'enum') {
+    if (key === 'salter_sinif') {
+      const hepsi = tv.every(x => uv.includes(x)), biri = tv.some(x => uv.includes(x));
+      return hepsi ? { durum: 'esles' } : biri ? { durum: 'kismi', aciklama: `${tv.filter(x => !uv.includes(x)).map(x => degerYaz(key, { deger: [x] })).join(', ')} uyumu kaynakta yok` } : { durum: 'farkli' };
+    }
+    if (key === 'vana_tipi' && uv.includes('universal')) return { durum: 'esles', aciklama: 'Universal vana kilidi' };
+    if (key === 'cene_malzeme') {
+      const celik = v => v === 'celik' || v === 'paslanmaz';
+      const ok = tv.some(x => uv.includes(x) || (x === 'celik' && uv.some(celik)));
+      if (ok && uv.length > 1 && uv.some(x => !tv.includes(x) && !(x === 'paslanmaz' && tv.includes('celik')))) return { durum: 'kismi', aciklama: 'Kaynakta kilit kolu malzemesi çelişkili' };
+      return ok ? { durum: 'esles' } : { durum: 'farkli' };
+    }
+    const ok = tv.some(x => uv.includes(x));
+    if (!ok && key === 'renk' && u.secenekli) return { durum: 'kismi', aciklama: 'Farklı renk sipariş üzerine' };
+    return ok ? { durum: 'esles' } : { durum: 'farkli' };
+  }
+  if (tanim.tur === 'bool') return tv === uv ? { durum: 'esles' } : { durum: 'farkli' };
+  if (tanim.tur === 'boyut') {
+    const a = [...tv].sort((x, y) => x - y), b = [...uv].sort((x, y) => x - y);
+    if (a.length !== b.length) return { durum: 'kismi', aciklama: 'Boyut sayısı farklı' };
+    const fark = Math.max(...a.map((x, i) => Math.abs(x - b[i]) / Math.max(x, b[i])));
+    return fark <= 0.06 ? { durum: 'esles' } : fark <= 0.2 ? { durum: 'kismi', aciklama: `Ölçüler yakın ama aynı değil (en büyük fark %${Math.round(fark * 100)})` } : { durum: 'farkli' };
+  }
+  // sayısal
+  const tmin = tv.min ?? tv.max, tmax = tv.max;
+  const umin = uv.min, umax = uv.max;
+  switch (key) {
+    case 'vana_dn': {
+      const lo = umin ?? 0, tol = 3;
+      if (tmin >= lo - tol && tmax <= umax + tol) return { durum: 'esles' };
+      if (tmax < lo - tol || tmin > umax + tol) return { durum: 'farkli' };
+      const ortu = (Math.min(tmax, umax) - Math.max(tmin, lo)) / Math.max(1, tmax - tmin);
+      if (ortu < 0.3) return { durum: 'farkli' }; // yalnızca sınırda değiyor
+      return { durum: 'kismi', aciklama: 'Çap aralığı kısmen örtüşüyor' };
+    }
+    case 'kablo_cap':
+      // kablolu kilitte ürünün kendi kablo kalınlığı (eşitlik); fiş kilidinde kabul edilen en büyük kablo çapı (≤)
+      if (aile === 'kablo') { const tol = Math.max(0.3, tmax * 0.08); return tmax >= (umin ?? umax) - tol && tmax <= umax + tol ? { durum: 'esles' } : { durum: 'farkli' }; }
+      return tmax <= umax + 0.3 ? { durum: 'esles' } : { durum: 'farkli' };
+    case 'kol_genislik': case 'delik_araligi': case 'fis_olcu': case 'kilit_uyumu': case 'kapasite': case 'parca':
+      if (key === 'parca' && umin !== null && umin !== undefined) return yakin(tmax, umax, Math.max(2, umax * 0.15)) ? { durum: 'esles' } : { durum: 'farkli' };
+      return tmax <= umax + (key === 'kapasite' || key === 'parca' ? 0 : 0.3) ? { durum: 'esles' } : { durum: 'farkli' };
+    case 'kablo_uzunluk':
+      return tmax <= umax + 0.05 ? { durum: 'esles' } : { durum: 'farkli' };
+    default: { // kelepçe çapı / yüksekliği, çene açıklığı, kilit deliği: değer eşit (tolerans)
+      const tol = Math.max(0.6, tmax * 0.05);
+      if (umin === null || umin === undefined) return tmax <= umax + tol ? { durum: 'esles' } : { durum: 'farkli' };
+      if (tmax >= umin - tol && tmin <= umax + tol) return { durum: 'esles' };
+      return { durum: 'farkli' };
+    }
+  }
+}
+
+// ---- ana fonksiyon
+export function urunOner({ ad = '', teknik = '', model = '', ham = '' }, taban, { limit = 10 } = {}) {
+  const metin = [ad, teknik, model].filter(Boolean).join(' · ') || ham;
+  const kodlar = kodlariAyikla([model, ad, teknik, ham].join(' '));
+  const adaylar = adayListesi(taban);
+  const kodHarita = new Map(adaylar.map(a => [kodAnahtar(a.kod), a]));
+  // aile kodları (BD-K45/K46) da yazılabilir
+  for (const u of taban) if (u.aile_kodu) kodHarita.set(kodAnahtar(u.kod), adayListesi([u])[0]);
+  // yönetici tarafından tanımlanmış harici model kodları
+  const harici = new Map();
+  for (const a of adaylar) for (const h of a.urun.duzeltme?.harici_kodlar || []) harici.set(kodAnahtar(h), a);
+
+  let birebir = null, kodNotu = null;
+  for (const k of kodlar.ic) { const a = kodHarita.get(kodAnahtar(k)); if (a) { birebir = a; break; } kodNotu = `${k} katalogda yok`; }
+  // "G01-RED" gibi öneksiz yazılmış katalog kodu
+  if (!birebir) for (const k of kodlar.dis) { const a = kodHarita.get(kodAnahtar('BD-' + k)); if (a && /\d/.test(k)) { birebir = a; kodNotu = `${k} → ${a.kod} (BD- öneki eksik yazılmış; kodu teyit edin)`; kodlar.dis = kodlar.dis.filter(x => x !== k); break; } }
+  if (!birebir) for (const k of kodlar.dis) { const a = harici.get(kodAnahtar(k)); if (a) { birebir = a; kodNotu = `${k} harici kodu daha önce ${a.kod} ile eşlendi (yönetici tanımı)`; break; } }
+
+  const tes = aileTespit(metin);
+  const aile = birebir ? birebir.urun.aile : tes.aile;
+  // model kodları ayrı alandır; özellik çıkarımında kod içindeki harf/sayılar (ör. -RED, Y6) kullanılmaz
+  let ozMetin = metin;
+  for (const k of [...kodlar.ic, ...kodlar.dis]) ozMetin = ozMetin.split(k).join(' ');
+  const talep = ozellikCikar(ozMetin, { kaynak: 'talep', aile });
+  // aileye ait olmayan özellikler talepte yan anlamda geçmiş olabilir
+  if (aile !== 'salter') { delete talep.pin; if (!['salter'].includes(aile)) delete talep.salter_sinif; }
+  if (aile !== 'vana') delete talep.vana_tipi;
+  if (aile !== 'fis') delete talep.fis_tipi;
+  if (aile !== 'asma') delete talep.cene_malzeme;
+  const boy = /kucuk boy|small size/.test(norm(metin)) ? 'kucuk' : /buyuk boy|large|genis boy/.test(norm(metin)) ? 'buyuk' : null;
+
+  const profil = PROFIL[aile] || { kritik: [], varyant: [], diger: [] };
+  const kritikSet = new Set(profil.kritik);
+  const talepKeys = Object.keys(talep).filter(k => OZELLIKLER[k]);
+  const tBel = belirteçler(ad || metin);
+  const sonuc = [], elenen = [];
+  // Aday havuzu: ana ürün tipi + talepte geçen diğer tipler (ör. "küresel vana kilitleme çantası": vana ve çanta).
+  // Ana tip dışındaki adaylar en fazla "teyit gerekir" olabilir ve sıralamada geride kalır.
+  const ikincil = new Set(birebir ? [] : tes.alternatif);
+  const havuz = birebir ? [birebir, ...adaylar.filter(a => a !== birebir && a.urun.aile === aile)] : aile ? adaylar.filter(a => a.urun.aile === aile || ikincil.has(a.urun.aile)) : adaylar;
+
+  for (const a of havuz) {
+    const esles = [], farkli = [], eksik = [], kismi = [];
+    for (const key of talepKeys) {
+      const r = karsilastir(key, talep[key], a.ozellik[key], aile);
+      const satir = { ozellik: key, ad: OZELLIKLER[key].ad, talep: degerYaz(key, talep[key]), urun: a.ozellik[key] ? degerYaz(key, a.ozellik[key]) : 'kaynakta yok', kritik: kritikSet.has(key), aciklama: r.aciklama, kaynak: a.ozellik[key]?.kaynak?.[0]?.alan || null };
+      if (r.durum === 'esles') esles.push(satir);
+      else if (r.durum === 'farkli') farkli.push(satir);
+      else if (r.durum === 'kismi') kismi.push(satir);
+      else eksik.push(satir);
+    }
+    // iletken olmayan talep, metal ürün: uyuşmazlık
+    if (talep.iletken_degil && !a.ozellik.iletken_degil) {
+      const metal = (a.ozellik.malzeme?.deger || []).some(m => ['celik', 'paslanmaz', 'aluminyum', 'cinko', 'pirinc'].includes(m));
+      const i = eksik.findIndex(x => x.ozellik === 'iletken_degil');
+      if (metal && i > -1) { const [x] = eksik.splice(i, 1); farkli.push({ ...x, urun: `İletken (${degerYaz('malzeme', a.ozellik.malzeme)})` }); }
+    }
+    if (boy) {
+      const un = norm(a.urun.ad);
+      const ub = /buyuk boy|buyuk |genis/.test(un) ? 'buyuk' : /kucuk|mini/.test(un) ? 'kucuk' : null;
+      if (ub && ub !== boy) farkli.push({ ozellik: 'boy', ad: 'Boy', talep: boy === 'kucuk' ? 'Küçük boy' : 'Büyük boy', urun: ub === 'kucuk' ? 'Küçük boy' : 'Büyük boy', kritik: false });
+    }
+    const kritikFark = farkli.filter(x => x.kritik);
+    const kod = a === birebir;
+    if (kritikFark.length && !kod) {
+      elenen.push({ kod: a.kod, ad: a.urun.ad, neden: kritikFark.map(x => `${x.ad}: talep ${x.talep}, ürün ${x.urun}`).join('; '), _p: esles.length * 2 + (a.urun.aile === aile ? 1 : 0) + benzerlik(tBel, belirteçler(a.urun.ad)) });
+      continue;
+    }
+    const kritikEksik = eksik.filter(x => x.kritik).concat(kismi.filter(x => x.kritik));
+    const talepteYok = (TALEPTE_BEKLENEN[aile] || []).filter(k => !talep[k]).map(k => OZELLIKLER[k].ad);
+    const yeterli = (YETERLI[aile] || []).some(g => g.every(k => esles.some(x => x.ozellik === k)));
+    let durum;
+    if (kod && !kritikFark.length && !kritikEksik.length) durum = 'tam';
+    else if (!kod && yeterli && !farkli.length && !kismi.length && !kritikEksik.length) durum = 'tam';
+    else if (kritikEksik.length || (!esles.some(x => x.kritik) && !kod)) durum = 'eksik';
+    else durum = 'muadil';
+    if (kod && kritikFark.length) durum = 'muadil';
+    const farkliTip = aile && a.urun.aile !== aile && !kod;
+    if (farkliTip) durum = 'eksik';
+    // aile geneli eş anlamlılar herkes için aynıdır; benzerlikte yalnızca ürüne özgü ifadeler sayılır
+    const aileEs = new Set([...(AILELER[a.urun.aile]?.tr || []), ...(AILELER[a.urun.aile]?.en || [])]);
+    const ozelEs = [...a.urun.es_anlamli.tr, ...a.urun.es_anlamli.en].filter(x => !aileEs.has(x));
+    const benz = benzerlik(tBel, belirteçler(`${a.urun.ad} ${ozelEs.join(' ')}`));
+    // aralık uyumunda daha dar (talebe yakın) aralık tercih edilir
+    let darlik = 0;
+    if (talep.vana_dn && a.ozellik.vana_dn) { const s = (a.ozellik.vana_dn.deger.max - (a.ozellik.vana_dn.deger.min ?? 0)) || 1; darlik = Math.min(1, ((talep.vana_dn.deger.max - (talep.vana_dn.deger.min ?? 0)) || 1) / s); }
+    // "en fazla" türü değerlerde talebe en yakın ürün öne alınır (13 kilit için 13'lük kutu, 14'lükten önce)
+    for (const k of ['kapasite', 'kablo_uzunluk', 'kablo_cap', 'kol_genislik', 'fis_olcu']) {
+      if (talep[k] && a.ozellik[k] && esles.some(x => x.ozellik === k)) darlik += Math.min(1, talep[k].deger.max / a.ozellik[k].deger.max);
+    }
+    // birebir aynı değer (ör. 6 mm = 6 mm), yalnızca kapsayan değerden (≤ 6 kilit ⊇ 4 kilit) daha güçlü kanıttır
+    const ayniDeger = esles.filter(x => x.kritik && x.talep === x.urun).length;
+    const puan = (kod ? 1000 : 0) + ayniDeger * 6 + esles.filter(x => x.kritik).length * 40 + esles.filter(x => !x.kritik).length * 12
+      - eksik.filter(x => x.kritik).length * 18 + kismi.filter(x => x.kritik).length * 14 + kismi.filter(x => !x.kritik).length * 5
+      - farkli.length * 15 + benz * 20 - (a.urun.aile !== aile && !kod ? 25 : 0) - (esles.some(x => x.aciklama === 'Universal vana kilidi') ? 8 : 0) + darlik * 6 - (a.varyant && a.urun.aile_kodu ? 0 : a.varyant ? 1 : 0) - (a.urun.celiski?.length ? 3 : 0);
+    // güven: talepte belirtilen özelliklerin ne kadarı üründe doğrulandı (kelime sayısına dayanmaz)
+    const toplam = talepKeys.length + (boy ? 1 : 0);
+    const dogru = esles.length;
+    let guven = toplam ? Math.round(100 * dogru / toplam) : 0;
+    if (!kod && !esles.some(x => x.kritik)) guven = Math.min(guven, 35);
+    if (kritikEksik.length) guven = Math.min(guven, 60);
+    if (kod) guven = kritikFark.length || farkli.length ? Math.min(Math.max(guven, 30), kritikFark.length ? 50 : 75) : Math.max(guven, kritikEksik.length ? 70 : 95);
+    if (!aile) guven = Math.min(guven, 25);
+    const gerekce = [];
+    if (kod) gerekce.push(kodNotu || `Talepteki ürün kodu ${a.kod} ile birebir aynı`);
+    if (aile && a.urun.aile !== aile && !kod) gerekce.push(`Ürün tipi farklı: talep ${AILELER[aile].ad}, ürün ${AILELER[a.urun.aile]?.ad || a.urun.aile} — talepte bu tip de geçiyor`);
+    else if (aile) gerekce.push(`Ürün tipi: ${AILELER[aile].ad}`);
+    if (esles.length) gerekce.push(`Doğrulanan: ${esles.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}`);
+    if (kritikEksik.length) gerekce.push(`Teyit gerekir: ${kritikEksik.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}`);
+    if (a.varyant && a.varyant_notu) gerekce.push(`Varyant: ${a.varyant_notu}`);
+    sonuc.push({
+      kod: a.kod, aile_kodu: a.urun.kod, ad: a.urun.ad, gorsel: a.gorsel, kategori: a.urun.kategori, kaynak: a.urun.kaynak, varyant: a.varyant,
+      _benz: benz, durum, kod_esles: kod, puan: Math.round(puan * 10) / 10, guven, dogrulanan: dogru, talep_ozellik_sayisi: toplam,
+      eslesen: esles, farkli, eksik: [...kismi, ...eksik], talepte_yok: talepteYok, gerekce, celiski: a.urun.celiski || [],
+      varyant_farki_bilinmiyor: a.varyant && !a.varyant_notu ? true : undefined,
+    });
+  }
+  const SIRA = { tam: 0, muadil: 1, eksik: 2 };
+  sonuc.sort((x, y) => (SIRA[x.durum] - SIRA[y.durum]) || (y.puan - x.puan) || x.kod.localeCompare(y.kod));
+  // aynı modelin farklı renkleri: renk farkı muadil olarak kalır, en üste talep edilen renk gelir
+  const uyarilar = [];
+  if (!aile) uyarilar.push('Ürün tipi talepten anlaşılamadı; adaylar yalnızca metin benzerliğine göre sıralandı. Elle seçim yapın.');
+  if (tes.alternatif.length && !birebir) uyarilar.push(`Talep başka ürün tiplerini de anıyor (${tes.alternatif.map(a => AILELER[a].ad).join(', ')}); ürün tipini kontrol edin.`);
+  if (birebir && kodNotu) uyarilar.push(kodNotu);
+  if (kodlar.dis.length) uyarilar.push(`Harici model kodu: ${kodlar.dis.join(', ')} — katalog kodu değil; muadil seçimi teknik özelliklere göre yapıldı.`);
+  if (kodlar.ic.length && !birebir) uyarilar.push(`${kodlar.ic.join(', ')} katalogda bulunamadı.`);
+  const talepteYok = (TALEPTE_BEKLENEN[aile] || []).filter(k => !talep[k]).map(k => OZELLIKLER[k].ad);
+  if (talepteYok.length && aile && !birebir) uyarilar.push(`Talepte belirtilmemiş: ${talepteYok.join(', ')}.`);
+  // ürün tipi belli değilse yalnızca metin olarak gerçekten benzeyen ürünler aday olur
+  if (!aile && !birebir) { for (let i = sonuc.length - 1; i >= 0; i--) if (!(sonuc[i]._benz >= 0.34)) sonuc.splice(i, 1); sonuc.sort((x, y) => y.puan - x.puan); }
+  let durum = sonuc.length ? sonuc[0].durum : 'yok';
+  if (!aile && sonuc.length && !birebir) durum = 'eksik';
+  for (const x of sonuc) delete x._benz;
+  return {
+    aile, aile_ad: aile ? AILELER[aile].ad : null, talep_ozellik: talep, kodlar, durum,
+    adaylar: sonuc.slice(0, limit), aday_sayisi: sonuc.length,
+    elenen: elenen.sort((x, y) => y._p - x._p).slice(0, 12).map(({ _p, ...e }) => e), elenen_sayisi: elenen.length,
+    uyarilar,
+  };
+}

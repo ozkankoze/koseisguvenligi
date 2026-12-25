@@ -169,9 +169,23 @@ async def main():
         await pg.goto(BASE + '/yonetim/#/talepler'); await pg.wait_for_selector('text=Yeni talep listesi')
         await pg.locator('input[type=file]').set_input_files('test/fixtures/karisik-talep.xlsx')
         await pg.wait_for_selector('text=Karar bekleyen', timeout=30000); await pg.wait_for_timeout(800)
-        kayit('Excel talep listesi analiz edildi', await pg.locator('.ln').count() == 10, f"{await pg.locator('.ln').count()} satır")
+        kayit('Excel talep listesi analiz edildi', await pg.locator('.ln2').count() == 10, f"{await pg.locator('.ln2').count()} satır")
         kayit('Teklif oluşturma, müşteri ve onay olmadan pasif', await pg.locator('button:has-text("onaylı satırla teklif oluştur")').is_disabled())
         await pg.screenshot(path=f'{OUT}/07-talep-analizi.png', full_page=True)
+
+        # talep analizi: çok satırlı hücreli, görsel/koşul bölümlü PDF (Hisar yapısı)
+        await pg.goto(BASE + '/yonetim/#/talepler'); await pg.wait_for_selector('text=Yeni talep listesi')
+        await pg.locator('input[type=file]').set_input_files('test/fixtures/hisar-benzeri.pdf')
+        await pg.wait_for_selector('text=Karar bekleyen', timeout=30000); await pg.wait_for_timeout(2500)
+        n = await pg.locator('.ln2').count()
+        kayit('PDF talebi 7 ürün kalemi olarak okundu (koşullar ürün değil)', n == 7, f'{n} kalem')
+        kayit('Toplam adet 19', await pg.locator('dt:has-text("Toplam adet") + dd').inner_text() == '19')
+        kayit('Teklif koşulları ayrı kartta', await pg.locator('.card h2:has-text("Koşul")').count() >= 1 or await pg.locator('text=Ürün olarak analiz edilmedi').count() >= 1)
+        ilk2 = [await pg.locator('.ln2').nth(i).inner_text() for i in range(2)]
+        kayit('POS satırında BD-D01, PIS satırında BD-D02 ilk öneri', 'BD-D01' in ilk2[0] and 'BD-D02' in ilk2[1] and 'BD-D02' not in ilk2[0].split('Diğer adaylar')[0])
+        k6 = await pg.locator('.ln2').nth(5).inner_text()
+        kayit('6 mm kelepçe talebinde 3 mm BD-K45 elenir, gerekçesi gösterilir', 'BD-K46' in k6 and 'elenen' in k6.lower())
+        await pg.screenshot(path=f'{OUT}/07b-pdf-talep.png', full_page=True)
 
         # taranmış PDF: yerel OCR, kontrol onayı olmadan analize gönderilmez
         await pg.goto(BASE + '/yonetim/#/talepler'); await pg.wait_for_selector('text=Yeni talep listesi')
@@ -186,7 +200,7 @@ async def main():
         await pg.screenshot(path=f'{OUT}/16-ocr.png')
         await pg.locator('[data-ocr-kontrol]').check(); await pg.click('.modal button:has-text("Analize gönder")')
         await pg.wait_for_selector('text=yerel OCR', timeout=30000); await pg.wait_for_timeout(600)
-        bekleyen_ocr = await pg.locator('.ln').count()
+        bekleyen_ocr = await pg.locator('.ln2').count()
         kayit('OCR satırları tek tek onay bekliyor (toplu onay yok)', bekleyen_ocr >= 3 and await pg.locator('text=OCR ile okundu').count() >= 3, f'{bekleyen_ocr} satır')
         await pg.screenshot(path=f'{OUT}/17-ocr-talep.png', full_page=True)
 

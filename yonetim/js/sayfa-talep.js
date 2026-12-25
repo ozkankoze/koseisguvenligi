@@ -2,8 +2,10 @@ import { html, useState, useEffect, useRef, useMemo, api, useApi, Sayfa, Yukleni
 import { PARA_BIRIMLERI, PARA_AD } from './hesap.js';
 import { katalogYukle, katalogAra } from './katalog.js';
 import { MusteriSec } from './sayfa-musteri.js';
+import { OZAD, ozDeger } from './urunbilgi-ortak.js';
 
-const TUR = { birebir: 'Birebir kod', muadil: 'Muadil önerisi', belirsiz: 'Emin değil', yok: 'Eşleşme yok' };
+const TUR = { birebir: 'Birebir kod', tam: 'Tam uyumlu', muadil: 'Muadil aday', eksik: 'Eksik teknik bilgi', belirsiz: 'Emin değil', yok: 'Eşleşme yok' };
+const ADAY_DURUM = { tam: ['Tam uyumlu', 'b-birebir'], muadil: ['Muadil aday', 'b-muadil'], eksik: ['Teyit gerekir', 'b-belirsiz'] };
 const KARAR = { onaylandi: 'Birebir onaylandı', muadil_onaylandi: 'Muadil olarak onaylandı', manuel: 'Elle seçildi', haric: 'Teklife alınmayacak' };
 const renk = c => c >= 85 ? 'var(--ok)' : c >= 60 ? '#c98a00' : c >= 35 ? 'var(--warn)' : 'var(--red)';
 const MAX = 3.4 * 1024 * 1024;
@@ -131,43 +133,130 @@ function KatalogSecici({ onSec, onClose, baslangic }) {
   </${Modal}>`;
 }
 
-function Satir({ l, kilit, onKarar }) {
-  const [sec, setSec] = useState(l.chosen_code || l.suggestion || l.candidates[0]?.code || null);
-  const [qty, setQty] = useState(l.qty != null ? String(Number(l.qty)) : '');
+// PDF'teki talep satırı görselini asıl belgeden kırparak göster (tarayıcıda pdf.js)
+const pdfOnbellek = new Map();
+function PdfKirp({ reqId, g }) {
+  const ref = useRef();
+  const [hata, setHata] = useState(false);
+  useEffect(() => {
+    let iptal = false;
+    (async () => {
+      try {
+        let doc = pdfOnbellek.get(reqId);
+        if (!doc) {
+          doc = (async () => {
+            const pdfjs = await import('../vendor/pdf.min.mjs');
+            pdfjs.GlobalWorkerOptions.workerSrc = '/yonetim/vendor/pdf.worker.min.mjs';
+            const buf = await (await fetch(`/api/admin/?r=request.file&id=${reqId}&onizleme=1`, { credentials: 'same-origin' })).arrayBuffer();
+            return pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+          })();
+          pdfOnbellek.set(reqId, doc);
+        }
+        const d = await doc;
+        const page = await d.getPage(g.sayfa);
+        const olcek = 3;
+        const vp = page.getViewport({ scale: olcek });
+        const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        if (iptal || !ref.current) return;
+        const pad = 2, x = (g.x0 - pad) * olcek, y = (vp.height / olcek - g.y1 - pad) * olcek, w = (g.x1 - g.x0 + pad * 2) * olcek, h = (g.y1 - g.y0 + pad * 2) * olcek;
+        const k = ref.current; k.width = w; k.height = h;
+        k.getContext('2d').drawImage(c, x, y, w, h, 0, 0, w, h);
+      } catch { if (!iptal) setHata(true); }
+    })();
+    return () => { iptal = true; };
+  }, [reqId, g?.sayfa, g?.x0, g?.y0]);
+  if (hata) return html`<div class="th no">Görsel okunamadı</div>`;
+  return html`<canvas class="kirp" ref=${ref} aria-label="Talepteki ürün görseli"></canvas>`;
+}
+
+const ozYaz = (o) => Object.values(o || {});
+function OzellikTablosu({ a }) {
+  const satir = (x, d) => html`<tr class=${d}><td>${x.ad}${x.kritik && html` <span class="kr" title="Kritik özellik">kritik</span>`}</td><td>${x.talep}</td><td>${x.urun}${x.kaynak && html`<div class="kay">${x.kaynak}</div>`}</td>
+    <td class="ic-d">${d === 'ok' ? '✓' : d === 'no' ? '✕' : '?'}</td></tr>`;
+  return html`<table class="oztab"><thead><tr><th>Özellik</th><th>Talep</th><th>Katalog ürünü</th><th></th></tr></thead><tbody>
+    ${a.eslesen.map(x => satir(x, 'ok'))}${a.farkli.map(x => satir(x, 'no'))}${a.eksik.map(x => satir({ ...x, urun: x.aciklama ? `${x.urun} — ${x.aciklama}` : x.urun }, 'q'))}
+    ${!a.eslesen.length && !a.farkli.length && !a.eksik.length && html`<tr><td colspan="4" class="muted">Talepte karşılaştırılabilir teknik özellik yok; öneri yalnızca ürün tipine dayanıyor.</td></tr>`}
+  </tbody></table>`;
+}
+
+function Satir({ l, r, kilit, onKarar }) {
+  const an = l.analysis;
+  const adaylar = an?.adaylar || [];
+  const [sec, setSec] = useState(l.chosen_code || l.suggestion || adaylar[0]?.kod || null);
+  const [qty, setQty] = useState(l.qty != null ? String(Number(l.qty)).replace('.', ',') : '');
   const [kat, setKat] = useState(false);
-  const karar = (decision, code) => onKarar(l, { decision, code: code || sec, qty: qty || null });
+  const [kontrol, setKontrol] = useState(false);
   const karari = l.decision !== 'bekliyor';
-  const secili = l.candidates.find(c => c.code === sec);
-  return html`<div class="ln" id=${'satir-' + l.position}>
-    <div class="lh"><span class="no">${l.position}</span>
-      <div style="flex:1;min-width:0"><div class="raw">${l.raw}</div>
-        <div class="row wrap small" style="margin-top:6px;gap:8px">
-          <span class=${'badge b-' + l.match_kind}>${TUR[l.match_kind]}</span>
-          ${l.match_kind !== 'yok' && html`<span class="conf" style=${`--c:${renk(l.confidence)}`} title="Eşleşme güven düzeyi"><span class="m"><i style=${`width:${l.confidence}%`}></i></span>%${l.confidence} güven</span>`}
-          ${l.req_code && html`<span class="muted">Talep kodu: <span class="code">${l.req_code}</span></span>`}
-        </div></div>
-      <label class="f" style="width:92px"><span>Adet</span><input class="in num" inputmode="decimal" disabled=${kilit} value=${qty} placeholder="—" onInput=${e => setQty(e.target.value)} /></label>
+  const a = adaylar.find(x => x.kod === sec) || null;
+  const uyumluOnay = a && a.kod === l.suggestion && ['birebir', 'tam'].includes(l.match_kind);
+  const farkVar = a && (a.farkli.length || a.eksik.some(x => x.kritik));
+  const karar = (decision, code) => {
+    const q = qty.replace(',', '.').trim();
+    if (decision !== 'bekliyor' && decision !== 'haric' && !q) { toast('Önce adedi girin (belgeden okunamadı).', 'err'); return; }
+    onKarar(l, { decision, code: code || sec, qty: q || null });
+  };
+  const talepOz = ozYaz(an?.talep_ozellik);
+  return html`<div class=${'ln2' + (karari ? ' karar' : '')} id=${'satir-' + l.position}>
+    <div class="lnh">
+      <span class="no">${l.seq || l.position}</span>
+      <span class=${'badge b-' + (l.match_kind === 'tam' ? 'birebir' : l.match_kind === 'eksik' ? 'belirsiz' : l.match_kind)}>${TUR[l.match_kind]}</span>
+      ${an?.aile_ad && html`<span class="small muted">${an.aile_ad}</span>`}
+      ${a && html`<span class="small" title="Talepte belirtilen teknik özelliklerden kaçı bu üründe kaynakla doğrulandı">${a.dogrulanan}/${a.talep_ozellik_sayisi} özellik doğrulandı</span>`}
+      ${l.page && html`<span class="small muted">PDF s. ${l.page}</span>`}
+      <span class="sp"></span>
+      <label class="f adet"><span>Adet${l.unit && !/^adet$/i.test(l.unit) ? ` (${l.unit})` : ''}</span><input class=${'in num' + (!l.qty_certain ? ' uyar' : '')} inputmode="decimal" disabled=${kilit || karari} value=${qty} placeholder="Girin" onInput=${e => setQty(e.target.value)} /></label>
     </div>
-    <div class="lb">
-      ${l.warnings.map(w => html`<div class="warn">${I.uyari}<span>${w}</span></div>`)}
-      ${karari ? html`<div class=${'decided' + (l.decision === 'haric' ? ' x' : '')} style="margin-top:8px">${l.decision === 'haric' ? I.x : I.tamam}
-          <span style="flex:1">${KARAR[l.decision]}${l.chosen_code ? html`: <span class="code">${l.chosen_code}</span>` : ''}</span>
+    <div class="lng">
+      <section class="tlp">
+        <h4>Müşteri talebi</h4>
+        <div class="row" style="gap:10px;align-items:flex-start">
+          ${l.image && r.mime === 'application/pdf' && html`<${PdfKirp} reqId=${r.id} g=${l.image} />`}
+          <div style="min-width:0;flex:1">
+            ${l.req_name && html`<div class="nm">${l.req_name}</div>`}
+            ${l.req_tech && html`<div class="tk">${l.req_tech}</div>`}
+            ${!l.req_name && !l.req_tech && html`<div class="tk">${l.raw}</div>`}
+            ${l.qty_raw && html`<div class="small muted">Belgedeki adet: "${l.qty_raw}"</div>`}
+          </div>
+        </div>
+        ${talepOz.length > 0 && html`<div class="ozc">${Object.entries(an.talep_ozellik).map(([k, v]) => html`<span class="oz" title=${v.kaynak?.[0]?.ham || ''}>${OZAD[k] || k}: <b>${ozDeger(k, v)}</b></span>`)}</div>`}
+        ${an?.kodlar?.dis?.length > 0 && html`<div class="small muted">Harici model kodu: ${an.kodlar.dis.map(k => html`<span class="code">${k}</span> `)}</div>`}
+      </section>
+      <section class="onr">
+        <h4>Önerilen katalog ürünü</h4>
+        ${a ? html`<div class="row" style="gap:10px;align-items:flex-start">
+            <img class="kimg" src=${a.gorsel} alt="" loading="lazy" />
+            <div style="min-width:0;flex:1"><span class="code">${a.kod}</span> <span class=${'badge ' + ADAY_DURUM[a.durum][1]}>${ADAY_DURUM[a.durum][0]}</span>
+              <div class="nm">${a.ad}</div>
+              <div class="small muted">${a.kategori} · <a href=${a.kaynak} target="_blank" rel="noopener">ürün sayfası</a></div>
+              <ul class="ger">${a.gerekce.map(g => html`<li>${g}</li>`)}</ul></div></div>
+          <${OzellikTablosu} a=${a} />
+          ${a.talepte_yok?.length > 0 && html`<div class="small" style="color:var(--warn);margin-top:6px">Talepte belirtilmemiş: ${a.talepte_yok.join(', ')}</div>`}
+          ${a.celiski?.length > 0 && html`<div class="small" style="color:var(--warn)">Kaynakta çelişki: ${a.celiski.map(c => c.aciklama).join('; ')}</div>`}`
+        : html`<div class="muted small">${adaylar.length ? 'Aday seçin.' : 'Katalogda teknik olarak uygun aday bulunamadı. Katalogdan elle seçebilirsiniz.'}</div>`}
+      </section>
+    </div>
+    ${l.warnings.length > 0 && html`<div class="lnw">${l.warnings.map(w => html`<div class="warn">${I.uyari}<span>${w}</span></div>`)}</div>`}
+    ${!karari && adaylar.length > 1 && html`<details class="dig"><summary>Diğer adaylar (${an.aday_sayisi - 1 > adaylar.length - 1 ? `${adaylar.length - 1} / ${an.aday_sayisi - 1}` : adaylar.length - 1})</summary>
+      <div class="cands">${adaylar.map(c => html`<label class=${'cand' + (sec === c.kod ? ' on' : '')}>
+        <input type="radio" name=${'c' + l.id} checked=${sec === c.kod} onChange=${() => { setSec(c.kod); setKontrol(false); }} />
+        <img src=${c.gorsel} alt="" loading="lazy" />
+        <div style="min-width:0"><span class="code">${c.kod}</span> <span class=${'badge ' + ADAY_DURUM[c.durum][1]}>${ADAY_DURUM[c.durum][0]}</span> <span class="small">${c.ad}</span>
+          <div class="small muted">${c.dogrulanan}/${c.talep_ozellik_sayisi} doğrulandı${c.farkli.length ? ` · farklı: ${c.farkli.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}` : ''}${c.eksik.length ? ` · teyit: ${c.eksik.map(x => x.ad.toLocaleLowerCase('tr')).join(', ')}` : ''}</div></div></label>`)}</div></details>`}
+    ${!karari && an?.elenen_sayisi > 0 && html`<details class="dig"><summary>Teknik olarak elenen adaylar (${an.elenen_sayisi})</summary>
+      <ul class="elen">${an.elenen.map(e => html`<li><span class="code">${e.kod}</span> ${e.ad} — <span class="muted">${e.neden}</span></li>`)}</ul>
+      ${an.elenen_sayisi > an.elenen.length && html`<div class="small muted">İlk ${an.elenen.length} tanesi gösteriliyor.</div>`}</details>`}
+    <div class="lnf">
+      ${karari ? html`<div class=${'decided' + (l.decision === 'haric' ? ' x' : '')}>${l.decision === 'haric' ? I.x : I.tamam}
+          <span style="flex:1">${KARAR[l.decision]}${l.chosen_code ? html`: <span class="code">${l.chosen_code}</span>` : ''}${l.qty ? ` · ${String(Number(l.qty)).replace('.', ',')} ${l.unit || 'adet'}` : ''}</span>
           ${!kilit && html`<button class="btn s" onClick=${() => karar('bekliyor')}>Geri al</button>`}</div>`
-      : html`
-        ${l.candidates.length ? html`<div class="cands" role="radiogroup" aria-label="Önerilen ürünler">${l.candidates.map(c => html`<label class=${'cand' + (sec === c.code ? ' on' : '')}>
-          <input type="radio" name=${'c' + l.id} checked=${sec === c.code} onChange=${() => setSec(c.code)} />
-          <img src=${c.img} alt="" loading="lazy" />
-          <div style="min-width:0"><span class="code">${c.code}</span> <span class="small">${c.name}</span>
-            <div class="small muted">${c.type}${c.reasons.length ? ' · ' + c.reasons.join(', ') : ''}</div>
-            ${c.warnings.length > 0 && c.code !== l.suggestion && html`<div class="small" style="color:var(--warn)">${c.warnings.join(' · ')}</div>`}</div>
-          <span class="sc conf" style=${`--c:${renk(c.score)}`}><span class="m"><i style=${`width:${c.score}%`}></i></span>%${c.score}</span></label>`)}</div>` : ''}
-        ${!kilit && html`<div class="btns mt">
-          ${l.match_kind === 'birebir' && sec === l.suggestion && html`<button class="btn ok s" onClick=${() => karar('onaylandi', l.suggestion)}>${I.tamam} Birebir onayla</button>`}
-          ${sec && (l.match_kind !== 'birebir' || sec !== l.suggestion) && html`<button class="btn s" style="border-color:#e8c48a;background:var(--warn-50);color:#7a4600"
-              onClick=${() => karar('muadil_onaylandi')}>Muadil olarak onayla${secili?.warnings?.length ? ' (uyarıları kontrol ettim)' : ''}</button>`}
+      : !kilit && html`<div class="btns">
+          ${uyumluOnay && html`<button class="btn ok s" onClick=${() => karar('onaylandi', l.suggestion)}>${I.tamam} ${l.match_kind === 'birebir' ? 'Birebir onayla' : 'Uyumlu olarak onayla'}</button>`}
+          ${a && !uyumluOnay && html`${farkVar && html`<label class="chk small"><input type="checkbox" checked=${kontrol} onChange=${e => setKontrol(e.target.checked)} /> Farkları ve eksikleri kontrol ettim</label>`}
+            <button class="btn s mu" disabled=${farkVar && !kontrol} onClick=${() => karar('muadil_onaylandi')}>Muadil olarak onayla</button>`}
           <button class="btn s" onClick=${() => setKat(true)}>${I.ara} Katalogdan seç</button>
           <button class="btn g s" onClick=${() => karar('haric')}>Teklife alma</button>
-        </div>`}`}
+        </div>`}
     </div>
     ${kat && html`<${KatalogSecici} baslangic=${l.req_code || ''} onClose=${() => setKat(false)} onSec=${code => { setKat(false); setSec(code); karar('manuel', code); }} />`}
   </div>`;
@@ -182,7 +271,7 @@ export function TalepSayfasi({ id }) {
   if (error) return html`<${Sayfa} title="Talep"><${Hata} e=${error} retry=${reload} /></${Sayfa}>`;
   if (!r) return html`<${Sayfa} title="Talep"><${Yukleniyor} /></${Sayfa}>`;
   const kilit = r.status !== 'inceleniyor';
-  const say = k => r.lines.filter(l => l.match_kind === k).length;
+  const say = (...k) => r.lines.filter(l => k.includes(l.match_kind)).length;
   const onayli = r.lines.filter(l => ['onaylandi', 'muadil_onaylandi', 'manuel'].includes(l.decision)).length;
   const bekleyen = r.lines.filter(l => l.decision === 'bekliyor').length;
   const topluAday = r.lines.filter(l => l.decision === 'bekliyor' && l.match_kind === 'birebir' && !l.warnings.length).length;
@@ -198,7 +287,10 @@ export function TalepSayfasi({ id }) {
     try { const x = await api('request.toQuote', { body: { id: r.id, currency: para } }); toast(`${x.aktarilan} kalem teklife aktarıldı`, 'ok'); go('/teklif/' + x.quote_id); }
     catch (e) { hataGoster(e); } finally { setBusy(false); }
   };
-  const lines = r.lines.filter(l => !filtre || (filtre === 'bekliyor' ? l.decision === 'bekliyor' : l.match_kind === filtre));
+  const GRUP = { tam: ['birebir', 'tam'], muadil: ['muadil'], eksik: ['eksik', 'belirsiz'], yok: ['yok'] };
+  const lines = r.lines.filter(l => !filtre || (filtre === 'bekliyor' ? l.decision === 'bekliyor' : GRUP[filtre].includes(l.match_kind)));
+  const adetToplam = r.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0);
+  const adetsiz = r.lines.filter(l => l.qty == null).length;
   return html`<${Sayfa} title=${r.title || r.filename || 'Talep'} crumb=${html`<a href="#/talepler">Talep analizi</a> · ${zamanYaz(r.created_at)}`}
     actions=${html`${r.has_file && html`<a class="btn" href=${'/api/admin/?r=request.file&id=' + r.id}>${I.indir} Orijinal dosya</a>`}
       ${r.quote_id && html`<a class="btn d" href=${'#/teklif/' + r.quote_id}>${I.teklif} Teklife git</a>`}`}>
@@ -206,19 +298,21 @@ export function TalepSayfasi({ id }) {
     <div class="split">
       <div>
         <div class="row wrap mb">
-          ${[['', `Tümü (${r.lines.length})`], ['bekliyor', `Karar bekleyen (${bekleyen})`], ['birebir', `Birebir (${say('birebir')})`], ['muadil', `Muadil (${say('muadil')})`], ['belirsiz', `Emin değil (${say('belirsiz')})`], ['yok', `Eşleşme yok (${say('yok')})`]]
+          ${[['', `Tümü (${r.lines.length})`], ['bekliyor', `Karar bekleyen (${bekleyen})`], ['tam', `Tam uyumlu (${say('birebir', 'tam')})`], ['muadil', `Muadil (${say('muadil')})`], ['eksik', `Eksik bilgi (${say('eksik', 'belirsiz')})`], ['yok', `Eşleşme yok (${say('yok')})`]]
             .map(([k, l]) => html`<button class=${'chip' + (filtre === k ? ' on' : '')} onClick=${() => setFiltre(k)}>${l}</button>`)}
         </div>
-        ${lines.map(l => html`<${Satir} key=${l.id + l.decision} l=${l} kilit=${kilit} onKarar=${karar} />`)}
+        ${(r.notes || []).map(n => html`<div class="tag-ro">${I.uyari}<span>${n}</span></div>`)}
+        ${lines.map(l => html`<${Satir} key=${l.id + l.decision} l=${l} r=${r} kilit=${kilit} onKarar=${karar} />`)}
         ${!lines.length && html`<div class="card"><${Bos} title="Bu filtrede satır yok" /></div>`}
       </div>
       <div class="stick">
         <div class="card"><div class="hd"><h2>Özet</h2></div><div class="bd frow">
           ${kilit ? html`<div><span class="lbl">Müşteri</span><div><b>${r.company}</b></div></div>` : html`<${MusteriSec} value=${r.customer_id ? { id: r.customer_id, company: r.company } : null} onChange=${musteri} />`}
-          <dl class="dl"><dt>Satır</dt><dd>${r.lines.length}</dd><dt>Birebir kod</dt><dd>${say('birebir')}</dd><dt>Muadil önerisi</dt><dd>${say('muadil')}</dd>
-            <dt>Emin değil / yok</dt><dd>${say('belirsiz') + say('yok')}</dd><dt>Onaylanan</dt><dd style="color:var(--ok)">${onayli}</dd><dt>Karar bekleyen</dt><dd style=${bekleyen ? 'color:var(--warn)' : ''}>${bekleyen}</dd></dl>
+          <dl class="dl"><dt>Okuma yöntemi</dt><dd>${r.method || '—'}</dd><dt>Kalem</dt><dd>${r.lines.length}</dd><dt>Toplam adet</dt><dd>${String(adetToplam).replace('.', ',')}${adetsiz ? html` <span style="color:var(--warn)">(${adetsiz} kalem adetsiz)</span>` : ''}</dd>
+            <dt>Tam uyumlu</dt><dd>${say('birebir', 'tam')}</dd><dt>Muadil aday</dt><dd>${say('muadil')}</dd>
+            <dt>Eksik bilgi / yok</dt><dd>${say('eksik', 'belirsiz') + say('yok')}</dd><dt>Onaylanan</dt><dd style="color:var(--ok)">${onayli}</dd><dt>Karar bekleyen</dt><dd style=${bekleyen ? 'color:var(--warn)' : ''}>${bekleyen}</dd></dl>
           ${!kilit && html`
-            <button class="btn ok" disabled=${!topluAday} onClick=${toplu}>${I.tamam} Uyarısız ${topluAday} birebir eşleşmeyi onayla</button>
+            <button class="btn ok" disabled=${!topluAday} onClick=${toplu}>${I.tamam} Uyarısız ${topluAday} birebir kod eşleşmesini onayla</button>
             <div class="hr" style="margin:4px 0"></div>
             <div class="f"><span>Teklif para birimi</span><div class="seg">${PARA_BIRIMLERI.map(p => html`<button class=${para === p ? 'on' : ''} onClick=${() => setPara(p)}>${PARA_AD[p]}</button>`)}</div></div>
             <button class="btn p" disabled=${busy || !onayli || !r.customer_id} onClick=${donustur}>${I.teklif} ${onayli} onaylı satırla teklif oluştur</button>
@@ -226,6 +320,10 @@ export function TalepSayfasi({ id }) {
             <span class="small muted">Onaylanmamış satırlar teklife aktarılmaz. Muadil satırlar teklifte "Muadil öneri" olarak işaretlenir.</span>`}
           ${kilit && r.status === 'teklife_donustu' && html`<span class="small muted">Bu talep teklife dönüştürüldü; satırlar kilitlendi.</span>`}
         </div></div>
+        ${(r.sections || []).filter(b => b.tur !== 'giris').map(b => html`<div class="card"><div class="hd"><h2>${b.baslik}</h2></div><div class="bd small">
+          <p class="muted" style="margin-top:0">Ürün olarak analiz edilmedi; teklif koşullarını hazırlarken dikkate alın.</p>
+          <ul style="margin:0;padding-left:18px;display:grid;gap:4px">${(b.maddeler || []).map(m => html`<li>${m.replace(/^[•·*\-–]\s*/, '')}</li>`)}</ul></div></div>`)}
+        ${(r.sections || []).filter(b => b.tur === 'giris').map(b => html`<details class="card dig" style="padding:12px 16px"><summary>Belge başlığı ve giriş metni</summary><pre class="small" style="white-space:pre-wrap;margin:8px 0 0">${b.metin}</pre></details>`)}
       </div>
     </div>
   </${Sayfa}>`;

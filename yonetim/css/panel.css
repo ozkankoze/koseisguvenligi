@@ -338,3 +338,49 @@ select.st-teyit{color:#8a5a00;background-color:#fff8ea;border-color:#f0d9a8}
 .ocr-img img{width:100%;display:block;background:#fff}
 .in.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;white-space:pre}
 @media (max-width:760px){.ocr{grid-template-columns:1fr}}
+
+/* V1.2: talep satırı kartı */
+.ln2{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:12px;overflow:hidden}
+.ln2.karar{opacity:.92}
+.lnh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:#fafafb}
+.lnh .no{min-width:26px;height:26px;border-radius:8px;background:var(--ink,#121317);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12.5px}
+.lnh .adet{width:110px;margin:0}.lnh .adet span{font-size:11px}
+.in.uyar{border-color:#e8c48a;background:#fffaf0}
+.lng{display:grid;grid-template-columns:1fr 1.25fr}
+.lng section{padding:12px 14px;min-width:0}
+.lng section+section{border-left:1px solid var(--line)}
+.lng h4{margin:0 0 8px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.lng .nm{font-weight:650;line-height:1.35}
+.lng .tk{white-space:pre-line;color:#3b3e45;font-size:13.5px;margin-top:3px}
+canvas.kirp{width:86px;height:auto;max-height:86px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;flex:none}
+img.kimg{width:86px;height:86px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;flex:none}
+.ozc{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.oz{font-size:11.5px;padding:3px 7px;border-radius:6px;background:#f1f3f6;color:#3b3e45}
+.ger{margin:6px 0 0;padding-left:16px;font-size:12.5px;color:#3b3e45;display:grid;gap:2px}
+.oztab{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px}
+.oztab th{text-align:left;font-weight:600;color:var(--mut);font-size:11px;padding:4px 6px;border-bottom:1px solid var(--line)}
+.oztab td{padding:5px 6px;border-bottom:1px solid #f0f1f3;vertical-align:top}
+.oztab tr.ok td.ic-d{color:#1d8a46;font-weight:700}.oztab tr.no td{background:#fff5f5}.oztab tr.no td.ic-d{color:var(--red);font-weight:700}
+.oztab tr.q td{background:#fffaf0}.oztab tr.q td.ic-d{color:#b07a00;font-weight:700}
+.oztab .kr{font-size:10px;padding:1px 5px;border-radius:4px;background:#121317;color:#fff;vertical-align:1px}
+.oztab .kay{font-size:10.5px;color:var(--mut)}
+.lnw{padding:0 14px 6px}
+.dig{padding:0 14px 8px}.dig summary{cursor:pointer;font-size:13px;color:var(--mut);padding:6px 0}
+.elen{margin:0;padding-left:18px;font-size:12.5px;display:grid;gap:3px}
+.lnf{padding:10px 14px;border-top:1px solid var(--line);background:#fcfcfd}
+.btn.mu{border-color:#e8c48a;background:var(--warn-50,#fff7e8);color:#7a4600}
+.badge.b-tam{background:#e9f7ef;color:#1d6b3a}.badge.b-eksik{background:#fff4e0;color:#8a5a00}
+@media (max-width:900px){.lng{grid-template-columns:1fr}.lng section+section{border-left:0;border-top:1px solid var(--line)}}
+
+/* V1.2: ürün bilgi tabanı */
+.kbt td .code{font-size:12.5px}
+.kbt img{width:38px;height:38px;object-fit:contain}
+.kbd{display:grid;grid-template-columns:200px 1fr;gap:18px}
+.kbd img.b{width:200px;height:200px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff}
+.kbo{width:100%;border-collapse:collapse;font-size:13px}
+.kbo th{text-align:left;font-size:11px;color:var(--mut);font-weight:600;padding:6px;border-bottom:1px solid var(--line)}
+.kbo td{padding:6px;border-bottom:1px solid #f0f1f3;vertical-align:top}
+.kbo td.kay{font-size:11.5px;color:var(--mut);max-width:260px}
+.kbo tr.duz td{background:#eef3ff}.kbo tr.bil td{background:#fffaf0}
+.pill{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:#f1f3f6;margin:2px 4px 2px 0}
+@media (max-width:900px){.kbd{grid-template-columns:1fr}}

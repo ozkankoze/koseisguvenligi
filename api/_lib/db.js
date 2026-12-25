@@ -48,7 +48,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -232,6 +232,40 @@ ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS stock_checked_by text;
 UPDATE quote_items SET stock_status='teyit' WHERE stock_status IS NULL OR stock_status NOT IN ('teyit','stokta','kismi','siparis');
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS ocr boolean NOT NULL DEFAULT false;
+
+-- V1.2: yapısal talep analizi ve teknik ürün bilgi tabanı
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS sections jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS method text;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS notes jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS seq text;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS req_name text;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS req_tech text;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS unit text;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS qty_raw text;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS qty_certain boolean NOT NULL DEFAULT false;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS page int;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS image jsonb;
+ALTER TABLE request_lines ADD COLUMN IF NOT EXISTS analysis jsonb;
+ALTER TABLE request_lines DROP CONSTRAINT IF EXISTS request_lines_match_kind_check;
+ALTER TABLE request_lines ADD CONSTRAINT request_lines_match_kind_check CHECK (match_kind IN ('birebir','tam','muadil','belirsiz','eksik','yok'));
+CREATE TABLE IF NOT EXISTS kb_overrides (
+  kod text PRIMARY KEY,
+  ozellik jsonb NOT NULL DEFAULT '{}',
+  varyant jsonb NOT NULL DEFAULT '{}',
+  es_anlamli jsonb NOT NULL DEFAULT '{}',
+  harici_kodlar jsonb NOT NULL DEFAULT '[]',
+  aile text,
+  onayli boolean NOT NULL DEFAULT false,
+  note text,
+  updated_by int,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS kb_state (kod text PRIMARY KEY, hash text NOT NULL, ozet jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS kb_changes (
+  id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), kod text NOT NULL,
+  tur text NOT NULL CHECK (tur IN ('yeni','degisti','kaldirildi','duzeltme')), detay jsonb, user_name text
+);
+CREATE INDEX IF NOT EXISTS kb_changes_kod ON kb_changes(kod, at DESC);
 
 -- V1.1: veritabanı içi yedekler (sıkıştırılmış JSON)
 CREATE TABLE IF NOT EXISTS backups (

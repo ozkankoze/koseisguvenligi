@@ -9,6 +9,7 @@ export const ISLEM_AD = {
   talep_teklife_donustu: 'Talep teklife dönüştürüldü', talep_guncellendi: 'Talep güncellendi', talep_dosyasi_indirildi: 'Talep dosyası indirildi',
   ayarlar_guncellendi: 'Ayarlar güncellendi', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_guncellendi: 'Kullanıcı güncellendi',
   sifre_degisti: 'Şifre değiştirildi', yedek_indirildi: 'Yedek indirildi', yedek_geri_yuklendi: 'Yedek geri yüklendi',
+  urun_bilgisi_duzeltildi: 'Ürün teknik bilgisi düzeltildi', urun_bilgisi_sifirlandi: 'Ürün düzeltmeleri kaldırıldı',
   yedek_alindi: 'Yedek alındı', gorsel_yuklendi: 'Teklif görseli yüklendi', sistem_testi: 'Sistem testi çalıştırıldı',
   giris: 'Giriş yapıldı', cikis: 'Çıkış yapıldı', giris_basarisiz: 'Başarısız giriş denemesi',
 };
