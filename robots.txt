@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /404.html
+Disallow: /yonetim/
+Disallow: /api/
 
 Sitemap: https://www.koseisguvenligi.com/sitemap.xml

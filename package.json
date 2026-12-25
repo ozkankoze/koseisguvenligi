@@ -1,0 +1,18 @@
+{
+  "name": "koseisguvenligi",
+  "private": true,
+  "type": "module",
+  "description": "Köse İş Güvenliği sitesi ve yönetim paneli (V1). Statik site derleme gerektirmez; /api yalnızca yönetim paneli içindir.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "katalog": "python3 tools/yonetim_katalog.py",
+    "dev": "node tools/dev-server.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^4.10.38",
+    "pg": "^8.13.1"
+  }
+}

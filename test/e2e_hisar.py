@@ -1,0 +1,167 @@
+"""Tarayıcı kabul testi: Hisar Makina teklifini panel arayüzünden baştan sona hazırlar.
+Kullanım: python3 test/e2e_hisar.py http://localhost:8787 eposta sifre cikti_klasoru
+"""
+import asyncio, sys, re, os
+from playwright.async_api import async_playwright, expect
+
+BASE, EMAIL, PW, OUT = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+HISAR = [('BD-D01', '2', '2'), ('BD-D02', '2', '2'), ('BD-F01', '2', '6'), ('BD-D24W', '2', '4'), ('BD-D43', '1', '7,50'), ('BD-K45', '2', '3,50'), ('BD-G01-RED', '8', '5')]
+sonuc = []
+def kayit(ad, ok_, detay=''):
+    sonuc.append((ad, ok_, detay)); print(('GEÇTİ ' if ok_ else 'KALDI ') + ad + (f' — {detay}' if detay else ''))
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={'width': 1440, 'height': 900}, locale='tr-TR', timezone_id='Europe/Istanbul', accept_downloads=True)
+        pg = await ctx.new_page()
+        hatalar = []
+        pg.on('pageerror', lambda e: hatalar.append(str(e)))
+        pg.on('console', lambda m: hatalar.append(m.text) if m.type == 'error' and '401' not in m.text else None)
+
+        # yetkisiz erişim: panel giriş ekranını gösterir, veri sızmaz
+        await pg.goto(BASE + '/yonetim/#/teklifler'); await pg.wait_for_timeout(800)
+        kayit('Oturumsuz kullanıcı giriş ekranına düşer', await pg.locator('text=Devam etmek için giriş yapın').count() == 1)
+        await pg.screenshot(path=f'{OUT}/01-giris.png')
+
+        await pg.fill('input[type=email]', EMAIL); await pg.fill('input[type=password]', 'yanlis-sifre-1')
+        await pg.click('button[type=submit]'); await pg.wait_for_timeout(600)
+        kayit('Hatalı şifre reddedilir', await pg.locator('text=E-posta veya şifre hatalı').count() == 1)
+        await pg.fill('input[type=password]', PW); await pg.click('button[type=submit]')
+        await pg.wait_for_selector('.nav'); kayit('Giriş başarılı, panel açıldı', True)
+
+        # yeni teklif + yeni müşteri
+        await pg.goto(BASE + '/yonetim/#/teklif/yeni'); await pg.wait_for_selector('text=Müşteri ve teklif bilgileri')
+        await pg.click('button:has-text("Yeni müşteri")')
+        m = pg.locator('.modal')
+        await m.locator('label:has-text("Firma unvanı") input').fill('Hisar Makina Ticaret A.Ş.')
+        await m.locator('label:has-text("Yetkili kişi") input').fill('Yusuf Bey')
+        await m.locator('label:has-text("Sektör") input').fill('Makina')
+        await m.locator('label:has-text("Telefon") input').first.fill('0212 555 00 00')
+        await m.locator('label:has-text("WhatsApp") input').fill('90 532 000 00 00')
+        await m.locator('label:has-text("E-posta") input').fill('satinalma@hisarmakina.example')
+        await m.locator('button:has-text("Kaydet")').click(); await pg.wait_for_timeout(700)
+        await pg.screenshot(path=f'{OUT}/dbg-musteri.png')
+        kayit('Teklif ekranından yeni müşteri eklendi', await pg.locator('.modal').count() == 0 and await pg.locator('button:has-text("Değiştir")').count() == 1)
+
+        await pg.fill('input[type=date] >> nth=0', '2026-12-25')
+        await pg.fill('input[type=date] >> nth=1', '2026-12-31')
+        await pg.click('.seg button:has-text("USD")')
+        await pg.locator('label:has-text("KDV oranı") input').fill('20')
+
+        for kod, adet, fiyat in HISAR:
+            ara = pg.locator('[data-urun-ara]')
+            await ara.click(); await ara.fill(kod); await pg.wait_for_timeout(300)
+            if not await pg.locator('.adder .combo .list .opt .code').count():
+                await pg.screenshot(path=f'{OUT}/dbg-arama.png'); print('liste:', await pg.locator('.adder').inner_text())
+            ilk = pg.locator('.adder .combo .list .opt').first
+            ilk_kod = (await ilk.locator('.code').inner_text()).strip()
+            if ilk_kod != kod: kayit(f'Aramada ilk sonuç {kod}', False, ilk_kod)
+            await ara.press('Enter'); await pg.wait_for_timeout(150)
+            satir = pg.locator('.items .it:not(.head)').last
+            await satir.locator('input[aria-label="Adet"]').fill(adet)
+            await satir.locator('input[aria-label="Birim fiyat"]').fill(fiyat)
+            await satir.locator('input[aria-label="Stok durumu"]').fill('Stokta')
+            await satir.locator('input[aria-label="Teslim süresi"]').fill('Aynı gün kargo')
+        kodlar = [ (await x.inner_text()).strip() for x in await pg.locator('.items .it:not(.head) .code').all()]
+        kayit('7 ürün katalogdan kodla eklendi', kodlar == [h[0] for h in HISAR], ', '.join(kodlar))
+        gorsel = await pg.locator('.items .it:not(.head) img.th').count()
+        kayit('Ürün görselleri otomatik geldi', gorsel == 7, f'{gorsel}/7')
+
+        await pg.locator('label:has-text("Ödeme") input').fill('Peşin')
+        await pg.locator('label:has-text("Kargo") input').fill('Alıcı ödemeli')
+        await pg.locator('label:has-text("Sevkiyat") input').fill('Sipariş onayına istinaden aynı gün kargo.')
+
+        ozet = await pg.locator('.totals').inner_text()
+        kayit('Canlı özet: 82,50 USD KDV hariç, 16,50 KDV, 99,00 toplam', all(s in ozet for s in ['82,50 USD', '16,50 USD', '99,00 USD']), ozet.replace('\n', ' | '))
+        kayit('7 kalem · 19 adet', '7 kalem · 19 adet' in await pg.locator('.card .hd:has-text("Özet")').inner_text())
+
+        # sürükle-bırak: 2. satırı 1. satırın üstüne taşı, sonra geri al
+        async def surukle(src_i, dst_i, yukari=True):
+            g = pg.locator('.items .it:not(.head) .grip')
+            await g.nth(dst_i).scroll_into_view_if_needed()
+            s_, d_ = await g.nth(src_i).bounding_box(), await g.nth(dst_i).bounding_box()
+            await pg.mouse.move(s_['x'] + 8, s_['y'] + 12); await pg.mouse.down()
+            hedef = d_['y'] + (2 if yukari else d_['height'] + 40)
+            for i in range(1, 21):
+                await pg.mouse.move(s_['x'] + 8, s_['y'] + 12 + (hedef - s_['y'] - 12) * i / 20); await pg.wait_for_timeout(25)
+            await pg.mouse.up(); await pg.wait_for_timeout(400)
+            return [(await x.inner_text()).strip() for x in await pg.locator('.items .it:not(.head) .code').all()]
+        k2 = await surukle(1, 0)
+        kayit('Sürükle-bırak ile sıralama', k2[:2] == ['BD-D02', 'BD-D01'], ', '.join(k2))
+        await pg.screenshot(path=f'{OUT}/04-teklif-surukle.png')
+        k3 = await surukle(1, 0)
+        if k3[:2] != ['BD-D01', 'BD-D02']: k3 = await surukle(0, 1, yukari=False)
+        kayit('Sürükle-bırak ile eski sıraya dönüş', k3 == [h[0] for h in HISAR], ', '.join(k3))
+        await pg.click('button:has-text("Kaydet")'); await pg.wait_for_timeout(1200)
+        baslik = await pg.locator('.top h1').inner_text()
+        kayit('Teklif kaydedildi, numara atandı', bool(re.match(r'TKL-2026-\d{4}$', baslik)), baslik)
+        await pg.screenshot(path=f'{OUT}/03-teklif-olusturucu.png', full_page=True)
+
+        # canlı PDF önizleme
+        await pg.click('button:has-text("Önizleme")')
+        await pg.wait_for_selector('.pv canvas', timeout=30000); await pg.wait_for_timeout(800)
+        sayfa = await pg.locator('.pv canvas').count()
+        kayit('Canlı PDF önizleme açıldı', sayfa >= 1, f'{sayfa} sayfa')
+        await pg.screenshot(path=f'{OUT}/05-pdf-onizleme.png')
+        await pg.click('.modal .mh button[aria-label=Kapat]')
+
+        async with pg.expect_download(timeout=60000) as d:
+            await pg.click('.top button:has-text("PDF indir")')
+        dl = await d.value; yol = f'{OUT}/Hisar_Makina_{baslik}.pdf'; await dl.save_as(yol)
+        kayit('PDF indirildi', os.path.getsize(yol) > 20000, f'{os.path.getsize(yol)//1024} KB')
+
+        # WhatsApp metni hazırlama (gönderim yok)
+        await pg.click('button:has-text("WhatsApp mesajı")'); await pg.wait_for_selector('.modal textarea')
+        wa = await pg.locator('.modal textarea').input_value()
+        kayit('WhatsApp metni hazırlandı (otomatik gönderim yok)', '82,50 USD + KDV' in wa and baslik in wa)
+        link = await pg.locator('.modal a:has-text("WhatsApp")').get_attribute('href')
+        kayit('WhatsApp bağlantısı yalnızca taslak açar', link.startswith('https://wa.me/905320000000?text='))
+        await pg.screenshot(path=f'{OUT}/06-whatsapp-metni.png')
+        await pg.click('.modal .mh button[aria-label=Kapat]')
+
+        # durum: müşteriye iletildi -> düzenleme kilitlenir
+        await pg.click('button:has-text("Durum: Taslak")')
+        await pg.locator('.modal select').select_option('iletildi'); await pg.click('.modal button:has-text("Kaydet")'); await pg.wait_for_timeout(800)
+        kayit('Gönderilen teklif salt okunur olur', await pg.locator('text=gönderilmiş sürüm korunur').count() == 1)
+
+        # pano
+        await pg.goto(BASE + '/yonetim/#/pano'); await pg.wait_for_selector('text=Teklif tutarları'); await pg.wait_for_timeout(500)
+        pano = await pg.locator('.page').inner_text()
+        kayit('Pano bekleyen teklifi ve USD tutarını gösterir', '82,50 USD' in pano)
+        await pg.screenshot(path=f'{OUT}/02-pano.png', full_page=True)
+
+        # talep analizi: karışık Excel
+        await pg.goto(BASE + '/yonetim/#/talepler'); await pg.wait_for_selector('text=Yeni talep listesi')
+        await pg.locator('input[type=file]').set_input_files('test/fixtures/karisik-talep.xlsx')
+        await pg.wait_for_selector('text=Karar bekleyen', timeout=30000); await pg.wait_for_timeout(800)
+        kayit('Excel talep listesi analiz edildi', await pg.locator('.ln').count() == 10, f"{await pg.locator('.ln').count()} satır")
+        kayit('Teklif oluşturma, müşteri ve onay olmadan pasif', await pg.locator('button:has-text("onaylı satırla teklif oluştur")').is_disabled())
+        await pg.screenshot(path=f'{OUT}/07-talep-analizi.png', full_page=True)
+
+        # müşteriler
+        await pg.goto(BASE + '/yonetim/#/musteriler'); await pg.wait_for_selector('text=Hisar Makina'); await pg.wait_for_timeout(300)
+        await pg.screenshot(path=f'{OUT}/08-musteriler.png')
+        await pg.click('text=Hisar Makina Ticaret A.Ş.'); await pg.wait_for_selector('text=Firma bilgileri'); await pg.wait_for_timeout(400)
+        await pg.screenshot(path=f'{OUT}/09-musteri-detay.png')
+        await pg.goto(BASE + '/yonetim/#/gecmis'); await pg.wait_for_timeout(800); await pg.screenshot(path=f'{OUT}/10-islem-gecmisi.png')
+        await pg.goto(BASE + '/yonetim/#/ayarlar'); await pg.wait_for_timeout(800); await pg.screenshot(path=f'{OUT}/11-ayarlar.png', full_page=True)
+
+        # tablet ve mobil
+        for ad, w, h in [('tablet', 820, 1180), ('mobil', 390, 844)]:
+            mp = await ctx.new_page(); await mp.set_viewport_size({'width': w, 'height': h})
+            await mp.goto(BASE + '/yonetim/#/pano'); await mp.wait_for_timeout(1200)
+            await mp.screenshot(path=f'{OUT}/12-{ad}-pano.png')
+            await mp.goto(BASE + '/yonetim/#/teklifler'); await mp.wait_for_timeout(1000)
+            await mp.click('a.code'); await mp.wait_for_timeout(1500)
+            await mp.screenshot(path=f'{OUT}/13-{ad}-teklif.png', full_page=True)
+            yatay = await mp.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
+            kayit(f'{ad}: yatay taşma yok', not yatay)
+            await mp.close()
+
+        kayit('Tarayıcı konsolunda hata yok', not hatalar, '; '.join(hatalar[:3]))
+        await b.close()
+    open(f'{OUT}/e2e-sonuc.txt', 'w').write('\n'.join(('GEÇTİ ' if o else 'KALDI ') + a + (f' — {d}' if d else '') for a, o, d in sonuc))
+    sys.exit(0 if all(o for _, o, _ in sonuc) else 1)
+
+asyncio.run(main())

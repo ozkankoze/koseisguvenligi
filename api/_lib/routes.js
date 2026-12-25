@@ -1,0 +1,744 @@
+import { q, one, all, tx } from './db.js';
+import { V, HttpError, vergiNoGecerli } from './valid.js';
+import { login, logout, hashPassword, verifyPassword, passwordProblem, dropOtherSessions } from './auth.js';
+import { urunKopyasi, kodBul } from './katalog.js';
+import { satirEslestir, tablodanSatirlar } from './eslestir.js';
+import { readXlsx, readCsv } from './xlsx.js';
+import { hesapla, DURUMLAR, ACIK_DURUMLAR, PARA_BIRIMLERI } from '../../yonetim/js/hesap.js';
+
+const DURUM_KODLARI = DURUMLAR.map(d => d[0]);
+const BUGUN = `(now() AT TIME ZONE 'Europe/Istanbul')::date`;
+const ILETISIM_TURLERI = ['telefon', 'whatsapp', 'eposta', 'toplanti', 'ziyaret', 'not'];
+
+export const VARSAYILAN_AYARLAR = {
+  firma: {
+    unvan: 'Köse İş Güvenliği',
+    adres: 'Altınşehir Mah. Ermiş Sk. No:12, Başakşehir / İstanbul',
+    telefon: '0542 237 12 83',
+    whatsapp: '905422371283',
+    eposta: 'info@koseisguvenligi.com',
+    web: 'www.koseisguvenligi.com',
+    vergi_dairesi: '', vergi_no: '', iban: '',
+  },
+  teklif: {
+    onek: 'TKL',
+    gecerlilik_gun: 7,
+    kdv: 20,
+    kdv_modu: 'haric',
+    para: 'TRY',
+    odeme: 'Peşin',
+    kargo: 'Alıcı ödemeli',
+    teslimat: 'Sipariş onayına istinaden aynı gün kargo.',
+    stok: 'Stokta',
+    kosullar: 'Fiyatlarımıza KDV dahil değildir (aksi belirtilmedikçe).\nTeklif, geçerlilik tarihine kadar geçerlidir.\nÖzel üretim ve kişiselleştirilmiş ürünlerde iade kabul edilmez.',
+  },
+};
+
+// ---------- yardımcılar ----------
+async function audit(ctx, action, entity, entityId, detail, db) {
+  const run = db ? db.q : q;
+  await run(`INSERT INTO audit_log(user_id,user_name,action,entity,entity_id,detail,ip) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [ctx.user?.id || null, ctx.user?.name || null, action, entity || null, entityId != null ? String(entityId) : null,
+     detail ? JSON.stringify(detail) : null, ctx.ip || null]);
+}
+const yoneticiMi = ctx => { if (ctx.user.role !== 'yonetici') throw new HttpError(403, 'Bu işlem için yönetici yetkisi gerekir.'); };
+const idAl = (src, k = 'id', label = 'Kayıt') => { const v = new V(src); const id = v.int(k, { req: true, label }); v.done(); return id; };
+
+export async function ayarlar() {
+  const rows = await all('SELECT key, value FROM settings');
+  const out = JSON.parse(JSON.stringify(VARSAYILAN_AYARLAR));
+  for (const r of rows) if (out[r.key]) Object.assign(out[r.key], r.value);
+  return out;
+}
+
+async function sureDolanlariIsle() {
+  const rows = await all(`UPDATE quotes SET status='suresi_doldu', updated_at=now()
+    WHERE superseded_by IS NULL AND status IN ('iletildi','degerlendirmede') AND valid_until < ${BUGUN}
+    RETURNING id, status`);
+  for (const r of rows) {
+    await q(`INSERT INTO quote_events(quote_id,kind,to_status,note) VALUES ($1,'durum','suresi_doldu','Geçerlilik tarihi geçti (otomatik)')`, [r.id]);
+  }
+}
+
+function musteriAlanlari(src) {
+  const v = new V(src);
+  const m = {
+    company: v.str('company', { req: true, max: 200, label: 'Firma unvanı' }),
+    contact: v.str('contact', { max: 120, label: 'Yetkili kişi' }),
+    phone: v.phone('phone', { label: 'Telefon' }),
+    whatsapp: v.phone('whatsapp', { label: 'WhatsApp' }),
+    email: v.email('email'),
+    tax_no: v.str('tax_no', { max: 20, label: 'Vergi numarası' }),
+    tax_office: v.str('tax_office', { max: 120, label: 'Vergi dairesi' }),
+    address: v.str('address', { max: 500, label: 'Adres' }),
+    sector: v.str('sector', { max: 80, label: 'Sektör' }),
+    notes: v.str('notes', { max: 4000, label: 'Notlar' }),
+    follow_up_date: v.date('follow_up_date', { label: 'Takip tarihi' }),
+    follow_up_note: v.str('follow_up_note', { max: 300, label: 'Takip notu' }),
+  };
+  if (m.tax_no && !vergiNoGecerli(m.tax_no)) v.fail('tax_no', 'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalı.');
+  if (m.tax_no) m.tax_no = m.tax_no.replace(/\s/g, '');
+  v.done();
+  return m;
+}
+
+async function musteriKaydet(db, m, id) {
+  if (m.tax_no) {
+    const dup = await db.one('SELECT id, company FROM customers WHERE tax_no=$1 AND deleted_at IS NULL AND id<>$2', [m.tax_no, id || 0]);
+    if (dup) throw new HttpError(409, `Bu vergi numarası "${dup.company}" kaydında zaten var.`);
+  }
+  const cols = Object.keys(m);
+  if (id) {
+    const r = await db.one(`UPDATE customers SET ${cols.map((c, i) => `${c}=$${i + 1}`).join(',')}, updated_at=now()
+      WHERE id=$${cols.length + 1} AND deleted_at IS NULL RETURNING *`, [...cols.map(c => m[c]), id]);
+    if (!r) throw new HttpError(404, 'Müşteri bulunamadı.');
+    return r;
+  }
+  return db.one(`INSERT INTO customers(${cols.join(',')}) VALUES (${cols.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING *`, cols.map(c => m[c]));
+}
+
+const snapshotOf = c => ({
+  company: c.company, contact: c.contact, phone: c.phone, whatsapp: c.whatsapp, email: c.email,
+  tax_no: c.tax_no, tax_office: c.tax_office, address: c.address, sector: c.sector,
+});
+
+async function teklifNo(db, tarih) {
+  const yil = tarih.slice(0, 4);
+  const ay = await ayarlar();
+  const onek = (ay.teklif.onek || 'TKL').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6) || 'TKL';
+  const r = await db.one(`INSERT INTO counters(name,value) VALUES ($1,1)
+    ON CONFLICT (name) DO UPDATE SET value=counters.value+1 RETURNING value`, ['teklif-' + yil]);
+  return `${onek}-${yil}-${String(r.value).padStart(4, '0')}`;
+}
+
+function teklifAlanlari(src) {
+  const v = new V(src);
+  const t = {
+    currency: v.oneOf('currency', PARA_BIRIMLERI, { label: 'Para birimi' }),
+    quote_date: v.date('quote_date', { req: true, label: 'Teklif tarihi' }),
+    valid_until: v.date('valid_until', { req: true, label: 'Geçerlilik tarihi' }),
+    vat_rate: v.dec('vat_rate', { req: true, scale: 2, min: 0, max: 100, label: 'KDV oranı' }),
+    vat_mode: v.oneOf('vat_mode', ['haric', 'dahil'], { label: 'KDV durumu' }),
+    discount_pct: v.dec('discount_pct', { scale: 2, min: 0, max: 100, label: 'Genel iskonto', def: '0.00' }),
+    payment_terms: v.str('payment_terms', { max: 300, label: 'Ödeme koşulu' }),
+    shipping_terms: v.str('shipping_terms', { max: 300, label: 'Kargo koşulu' }),
+    delivery_terms: v.str('delivery_terms', { max: 300, label: 'Sevkiyat' }),
+    conditions: v.str('conditions', { max: 4000, label: 'Teklif koşulları' }),
+    notes: v.str('notes', { max: 4000, label: 'Özel notlar' }),
+    internal_note: v.str('internal_note', { max: 2000, label: 'İç not' }),
+    follow_up_date: v.date('follow_up_date', { label: 'Takip tarihi' }),
+    follow_up_note: v.str('follow_up_note', { max: 300, label: 'Takip notu' }),
+  };
+  if (t.quote_date && t.valid_until && t.valid_until < t.quote_date) v.fail('valid_until', 'Geçerlilik tarihi teklif tarihinden önce olamaz.');
+  v.done();
+  return t;
+}
+
+// Kalemleri doğrula; katalog ürünlerinde teknik bilgi ve ad sunucuda katalogdan alınır.
+// Daha önce kaydedilmiş kalemin kopyası (fiyat dışı bilgiler) korunur.
+async function kalemleriHazirla(db, items, quoteId) {
+  if (!Array.isArray(items)) throw new HttpError(400, 'Ürün listesi geçersiz.');
+  if (items.length > 400) throw new HttpError(400, 'Bir teklifte en fazla 400 kalem olabilir.');
+  const eski = quoteId ? await db.all('SELECT * FROM quote_items WHERE quote_id=$1', [quoteId]) : [];
+  const eskiMap = new Map(eski.map(e => [e.id, e]));
+  return items.map((it, i) => {
+    const v = new V(it);
+    const sat = `${i + 1}. satır`;
+    const code = v.str('product_code', { req: true, max: 60, label: `${sat}: ürün kodu` });
+    const k = {
+      qty: v.dec('qty', { req: true, scale: 2, min: 0.01, max: 1e7, label: `${sat}: adet` }),
+      unit: v.str('unit', { max: 20, label: `${sat}: birim` }) || 'Adet',
+      unit_price: v.dec('unit_price', { req: true, scale: 4, min: 0, max: 1e9, label: `${sat}: birim fiyat` }),
+      discount_pct: v.dec('discount_pct', { scale: 2, min: 0, max: 100, label: `${sat}: iskonto`, def: '0.00' }),
+      stock_status: v.str('stock_status', { max: 80, label: `${sat}: stok durumu` }),
+      lead_time: v.str('lead_time', { max: 80, label: `${sat}: teslim süresi` }),
+      note: v.str('note', { max: 500, label: `${sat}: not` }),
+      requested_text: v.str('requested_text', { max: 500 }),
+      match_type: v.oneOf('match_type', ['katalog', 'muadil', 'manuel'], { req: false, def: 'katalog' }) || 'katalog',
+    };
+    const prevId = Number.isInteger(it.id) ? it.id : null;
+    const prev = prevId && eskiMap.get(prevId);
+    let snap;
+    if (prev && prev.product_code === code) {
+      snap = { product_code: prev.product_code, catalog_code: prev.catalog_code, product_name: prev.product_name, image: prev.image, category: prev.category, specs: prev.specs };
+      k.match_type = prev.match_type === 'muadil' ? 'muadil' : k.match_type;
+    } else if (k.match_type !== 'manuel' && (snap = urunKopyasi(code))) {
+      // katalog ürünü
+    } else {
+      // katalog dışı / elle girilen kalem
+      const name = v.str('product_name', { req: true, max: 300, label: `${sat}: ürün adı` });
+      const specsIn = Array.isArray(it.specs) ? it.specs.slice(0, 12) : [];
+      snap = {
+        product_code: code, catalog_code: kodBul(code)?.item.code || null, product_name: name, image: null, category: null,
+        specs: specsIn.map(s => ({ k: String(s.k || '').slice(0, 60), v: String(s.v || '').slice(0, 200) })).filter(s => s.k && s.v),
+      };
+      k.match_type = 'manuel';
+    }
+    v.done();
+    return { ...snap, ...k, position: i + 1 };
+  });
+}
+
+async function teklifKaydet(db, ctx, quoteId, t, items, customer) {
+  const tot = hesapla(items, t);
+  const totals = { ...tot, satirlar: undefined, currency: t.currency };
+  let row;
+  if (quoteId) {
+    row = await db.one(`UPDATE quotes SET customer_id=$1, customer_snapshot=$2, currency=$3, quote_date=$4, valid_until=$5, vat_rate=$6, vat_mode=$7,
+      discount_pct=$8, payment_terms=$9, shipping_terms=$10, delivery_terms=$11, conditions=$12, notes=$13, internal_note=$14,
+      follow_up_date=$15, follow_up_note=$16, totals=$17, updated_at=now() WHERE id=$18 RETURNING *`,
+      [customer.id, snapshotOf(customer), t.currency, t.quote_date, t.valid_until, t.vat_rate, t.vat_mode, t.discount_pct,
+       t.payment_terms, t.shipping_terms, t.delivery_terms, t.conditions, t.notes, t.internal_note, t.follow_up_date, t.follow_up_note,
+       JSON.stringify(totals), quoteId]);
+    await db.q('DELETE FROM quote_items WHERE quote_id=$1', [quoteId]);
+  } else {
+    const number = t.number || await teklifNo(db, t.quote_date);
+    row = await db.one(`INSERT INTO quotes(number, revision, root_id, parent_id, customer_id, customer_snapshot, status, currency, quote_date, valid_until,
+      vat_rate, vat_mode, discount_pct, payment_terms, shipping_terms, delivery_terms, conditions, notes, internal_note,
+      follow_up_date, follow_up_note, totals, request_id, created_by)
+      VALUES ($1,$2,$3,$4,$5,$6,'taslak',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
+      [number, t.revision || 0, t.root_id || null, t.parent_id || null, customer.id, snapshotOf(customer), t.currency, t.quote_date, t.valid_until,
+       t.vat_rate, t.vat_mode, t.discount_pct, t.payment_terms, t.shipping_terms, t.delivery_terms, t.conditions, t.notes, t.internal_note,
+       t.follow_up_date, t.follow_up_note, JSON.stringify(totals), t.request_id || null, ctx.user.id]);
+    if (!row.root_id) row = await db.one('UPDATE quotes SET root_id=id WHERE id=$1 RETURNING *', [row.id]);
+  }
+  for (const it of items) {
+    await db.q(`INSERT INTO quote_items(quote_id, position, product_code, catalog_code, product_name, image, category, specs, qty, unit, unit_price,
+      discount_pct, stock_status, lead_time, match_type, requested_text, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      [row.id, it.position, it.product_code, it.catalog_code, it.product_name, it.image, it.category, JSON.stringify(it.specs || []), it.qty, it.unit,
+       it.unit_price, it.discount_pct, it.stock_status, it.lead_time, it.match_type, it.requested_text, it.note]);
+  }
+  return row;
+}
+
+async function teklifGetir(id, db = { one, all }) {
+  const t = await db.one(`SELECT q.*, u.name AS created_by_name FROM quotes q LEFT JOIN users u ON u.id=q.created_by WHERE q.id=$1`, [id]);
+  if (!t) throw new HttpError(404, 'Teklif bulunamadı.');
+  t.items = await db.all('SELECT * FROM quote_items WHERE quote_id=$1 ORDER BY position', [id]);
+  t.events = await db.all(`SELECT e.*, u.name AS user_name FROM quote_events e LEFT JOIN users u ON u.id=e.user_id WHERE quote_id=$1 ORDER BY at, e.id`, [id]);
+  t.revisions = await db.all(`SELECT id, number, revision, status, created_at, superseded_by, totals FROM quotes WHERE root_id=$1 ORDER BY revision`, [t.root_id]);
+  t.label = t.revision ? `${t.number}-R${t.revision}` : t.number;
+  return t;
+}
+
+async function olay(db, ctx, quoteId, kind, from, to, note) {
+  await db.q(`INSERT INTO quote_events(quote_id,kind,from_status,to_status,note,user_id) VALUES ($1,$2,$3,$4,$5,$6)`,
+    [quoteId, kind, from || null, to || null, note || null, ctx.user?.id || null]);
+}
+
+// ---------- rotalar ----------
+export const ROUTES = {
+  // Oturum
+  'POST auth.login': { public: true, fn: async ctx => {
+    const v = new V(ctx.body); const email = v.str('email', { req: true, max: 160, label: 'E-posta' }); const pw = v.str('password', { req: true, max: 200, label: 'Şifre' }); v.done();
+    try {
+      const u = await login(ctx.req, ctx.res, email, ctx.body.password);
+      ctx.user = u; await audit(ctx, 'giris', 'kullanici', u.id);
+      return { user: u };
+    } catch (e) {
+      await audit({ ip: ctx.ip }, 'giris_basarisiz', 'kullanici', null, { email: String(email).slice(0, 80), status: e.status });
+      throw e;
+    }
+    void pw;
+  } },
+  'POST auth.logout': { fn: async ctx => { await audit(ctx, 'cikis', 'kullanici', ctx.user.id); await logout(ctx.req, ctx.res); return { ok: true }; } },
+  'GET auth.me': { fn: async ctx => ({ user: ctx.user }) },
+  'POST auth.password': { fn: async ctx => {
+    const u = await one('SELECT * FROM users WHERE id=$1', [ctx.user.id]);
+    if (!verifyPassword(String(ctx.body.old || ''), u.pass_hash)) throw new HttpError(400, 'Mevcut şifre yanlış.');
+    const p = passwordProblem(ctx.body.new); if (p) throw new HttpError(400, p);
+    await q('UPDATE users SET pass_hash=$1 WHERE id=$2', [hashPassword(ctx.body.new), u.id]);
+    await dropOtherSessions(u.id, ctx.req);
+    await audit(ctx, 'sifre_degisti', 'kullanici', u.id);
+    return { ok: true };
+  } },
+
+  // Pano
+  'GET dashboard': { fn: async () => {
+    await sureDolanlariIsle();
+    const say = await one(`SELECT
+      count(*) FILTER (WHERE TRUE)::int toplam,
+      count(*) FILTER (WHERE status='taslak')::int taslak,
+      count(*) FILTER (WHERE status IN ('iletildi','degerlendirmede','revizyon'))::int bekleyen,
+      count(*) FILTER (WHERE status='onaylandi')::int onaylanan,
+      count(*) FILTER (WHERE status='reddedildi')::int reddedilen,
+      count(*) FILTER (WHERE status='suresi_doldu')::int suresi_dolan,
+      count(*) FILTER (WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Europe/Istanbul'))::int bu_ay
+      FROM quotes WHERE superseded_by IS NULL`);
+    const bugunTalep = await all(`SELECT r.id, r.title, r.filename, r.source, r.created_at, c.company,
+      (SELECT count(*)::int FROM request_lines l WHERE l.request_id=r.id) satir
+      FROM requests r LEFT JOIN customers c ON c.id=r.customer_id
+      WHERE (r.created_at AT TIME ZONE 'Europe/Istanbul')::date = ${BUGUN} ORDER BY r.created_at DESC`);
+    // Tutarlar para birimine göre ayrı tutulur; kur bilgisi olmadan birleştirilmez.
+    const tutarlar = await all(`SELECT currency,
+      CASE WHEN status='onaylandi' THEN 'onaylanan' WHEN status IN ('iletildi','degerlendirmede','revizyon') THEN 'bekleyen'
+           WHEN status='taslak' THEN 'taslak' WHEN status='reddedildi' THEN 'reddedilen' ELSE 'diger' END grup,
+      count(*)::int adet, sum((totals->>'matrah')::bigint)::bigint matrah, sum((totals->>'toplam')::bigint)::bigint toplam
+      FROM quotes WHERE superseded_by IS NULL GROUP BY 1,2 ORDER BY 1,2`);
+    const takip = await all(`
+      SELECT 'teklif' tur, q.id, q.number, q.revision, q.status, q.follow_up_date tarih, q.follow_up_note notu, q.customer_snapshot->>'company' company, q.customer_id,
+        q.valid_until, q.totals FROM quotes q
+      WHERE q.superseded_by IS NULL AND q.follow_up_date IS NOT NULL AND q.follow_up_date <= ${BUGUN} + 3 AND q.status NOT IN ('onaylandi','reddedildi')
+      UNION ALL
+      SELECT 'yanit_yok', q.id, q.number, q.revision, q.status, (q.sent_at AT TIME ZONE 'Europe/Istanbul')::date + 5, 'Gönderileli 5 gün oldu, yanıt kaydı yok', q.customer_snapshot->>'company', q.customer_id,
+        q.valid_until, q.totals FROM quotes q
+      WHERE q.superseded_by IS NULL AND q.status='iletildi' AND q.follow_up_date IS NULL AND q.sent_at < now() - interval '5 days'
+      UNION ALL
+      SELECT 'sure', q.id, q.number, q.revision, q.status, q.valid_until, 'Geçerlilik süresi doluyor', q.customer_snapshot->>'company', q.customer_id,
+        q.valid_until, q.totals FROM quotes q
+      WHERE q.superseded_by IS NULL AND q.status IN ('iletildi','degerlendirmede') AND q.valid_until BETWEEN ${BUGUN} AND ${BUGUN} + 2
+      UNION ALL
+      SELECT 'musteri', NULL, NULL, NULL, NULL, c.follow_up_date, c.follow_up_note, c.company, c.id, NULL, NULL FROM customers c
+      WHERE c.deleted_at IS NULL AND c.follow_up_date IS NOT NULL AND c.follow_up_date <= ${BUGUN} + 3
+      ORDER BY tarih NULLS LAST LIMIT 30`);
+    const sonIslemler = await all(`SELECT id, at, user_name, action, entity, entity_id, detail FROM audit_log
+      WHERE action NOT IN ('giris','cikis','giris_basarisiz','yedek_indirildi') ORDER BY at DESC LIMIT 12`);
+    const sonTeklifler = await all(`SELECT id, number, revision, status, quote_date, currency, totals, customer_snapshot->>'company' company, updated_at
+      FROM quotes WHERE superseded_by IS NULL ORDER BY updated_at DESC LIMIT 8`);
+    const bugun = (await one(`SELECT ${BUGUN}::text d`)).d;
+    return { say, bugunTalep, tutarlar, takip, sonIslemler, sonTeklifler, bugun };
+  } },
+
+  // Müşteriler
+  'GET customers': { fn: async ctx => {
+    const v = new V(ctx.query);
+    const s = v.str('q', { max: 100 }); const sector = v.str('sector', { max: 80 }); const f = v.oneOf('f', ['acik', 'takip', 'teklifsiz'], { req: false });
+    const page = v.int('page', { min: 1, max: 10000 }) || 1; v.done();
+    const w = ['c.deleted_at IS NULL']; const p = [];
+    if (s) { p.push(`%${s.toLocaleLowerCase('tr')}%`); w.push(`(lower(c.company) LIKE $${p.length} OR lower(coalesce(c.contact,'')) LIKE $${p.length} OR lower(coalesce(c.email,'')) LIKE $${p.length} OR coalesce(c.phone,'') LIKE $${p.length} OR coalesce(c.tax_no,'') LIKE $${p.length})`); }
+    if (sector) { p.push(sector); w.push(`c.sector=$${p.length}`); }
+    if (f === 'acik') w.push(`EXISTS (SELECT 1 FROM quotes q WHERE q.customer_id=c.id AND q.superseded_by IS NULL AND q.status IN ('iletildi','degerlendirmede','revizyon'))`);
+    if (f === 'takip') w.push(`c.follow_up_date IS NOT NULL`);
+    if (f === 'teklifsiz') w.push(`NOT EXISTS (SELECT 1 FROM quotes q WHERE q.customer_id=c.id)`);
+    const rows = await all(`SELECT c.*,
+      (SELECT count(*)::int FROM quotes q WHERE q.customer_id=c.id AND q.superseded_by IS NULL) teklif_sayisi,
+      (SELECT count(*)::int FROM quotes q WHERE q.customer_id=c.id AND q.superseded_by IS NULL AND q.status IN ('iletildi','degerlendirmede','revizyon')) acik_teklif,
+      (SELECT max(q.quote_date) FROM quotes q WHERE q.customer_id=c.id) son_teklif
+      FROM customers c WHERE ${w.join(' AND ')} ORDER BY c.updated_at DESC LIMIT 51 OFFSET ${(page - 1) * 50}`, p);
+    const sectors = (await all(`SELECT DISTINCT sector FROM customers WHERE sector IS NOT NULL AND deleted_at IS NULL ORDER BY 1`)).map(r => r.sector);
+    return { rows: rows.slice(0, 50), more: rows.length > 50, sectors };
+  } },
+  'GET customer': { fn: async ctx => {
+    const id = idAl(ctx.query);
+    const c = await one('SELECT * FROM customers WHERE id=$1 AND deleted_at IS NULL', [id]);
+    if (!c) throw new HttpError(404, 'Müşteri bulunamadı.');
+    c.quotes = await all(`SELECT id, number, revision, status, quote_date, valid_until, currency, totals, superseded_by FROM quotes WHERE customer_id=$1 ORDER BY created_at DESC`, [id]);
+    c.requests = await all(`SELECT id, title, filename, status, created_at, (SELECT count(*)::int FROM request_lines l WHERE l.request_id=r.id) satir FROM requests r WHERE customer_id=$1 ORDER BY created_at DESC`, [id]);
+    c.contacts = await all(`SELECT l.*, u.name user_name FROM contact_log l LEFT JOIN users u ON u.id=l.user_id WHERE customer_id=$1 ORDER BY at DESC LIMIT 200`, [id]);
+    return c;
+  } },
+  'POST customer.save': { fn: async ctx => {
+    const id = ctx.body.id ? idAl(ctx.body) : null;
+    const m = musteriAlanlari(ctx.body);
+    const r = await tx(async db => {
+      const row = await musteriKaydet(db, m, id);
+      await audit(ctx, id ? 'musteri_guncellendi' : 'musteri_eklendi', 'musteri', row.id, { company: row.company }, db);
+      return row;
+    });
+    return r;
+  } },
+  'POST customer.delete': { fn: async ctx => {
+    const id = idAl(ctx.body);
+    const n = await one('SELECT count(*)::int n FROM quotes WHERE customer_id=$1', [id]);
+    if (n.n) throw new HttpError(409, 'Teklifi olan müşteri silinemez.');
+    const r = await one('UPDATE customers SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING company', [id]);
+    if (!r) throw new HttpError(404, 'Müşteri bulunamadı.');
+    await audit(ctx, 'musteri_silindi', 'musteri', id, { company: r.company });
+    return { ok: true };
+  } },
+  'POST contact.add': { fn: async ctx => {
+    const v = new V(ctx.body);
+    const cid = v.int('customer_id', { req: true, label: 'Müşteri' });
+    const kind = v.oneOf('kind', ILETISIM_TURLERI, { label: 'İletişim türü' });
+    const note = v.str('note', { req: true, max: 2000, label: 'Not' });
+    const qid = v.int('quote_id'); v.done();
+    if (!await one('SELECT 1 FROM customers WHERE id=$1 AND deleted_at IS NULL', [cid])) throw new HttpError(404, 'Müşteri bulunamadı.');
+    if (qid && !await one('SELECT 1 FROM quotes WHERE id=$1 AND customer_id=$2', [qid, cid])) throw new HttpError(400, 'Teklif bu müşteriye ait değil.');
+    const r = await one(`INSERT INTO contact_log(customer_id, quote_id, kind, note, user_id) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [cid, qid, kind, note, ctx.user.id]);
+    await q('UPDATE customers SET updated_at=now() WHERE id=$1', [cid]);
+    await audit(ctx, 'iletisim_eklendi', 'musteri', cid, { kind });
+    return r;
+  } },
+
+  // Teklifler
+  'GET quotes': { fn: async ctx => {
+    await sureDolanlariIsle();
+    const v = new V(ctx.query);
+    const s = v.str('q', { max: 100 }); const st = v.oneOf('status', [...DURUM_KODLARI, 'bekleyen'], { req: false });
+    const cur = v.oneOf('currency', PARA_BIRIMLERI, { req: false }); const cid = v.int('customer_id');
+    const page = v.int('page', { min: 1, max: 10000 }) || 1; v.done();
+    const w = ['q.superseded_by IS NULL']; const p = [];
+    if (s) { p.push(`%${s.toLocaleLowerCase('tr')}%`); w.push(`(lower(q.number) LIKE $${p.length} OR lower(q.customer_snapshot->>'company') LIKE $${p.length} OR EXISTS (SELECT 1 FROM quote_items i WHERE i.quote_id=q.id AND lower(i.product_code) LIKE $${p.length}))`); }
+    if (st === 'bekleyen') w.push(`q.status IN ('iletildi','degerlendirmede','revizyon')`);
+    else if (st) { p.push(st); w.push(`q.status=$${p.length}`); }
+    if (cur) { p.push(cur); w.push(`q.currency=$${p.length}`); }
+    if (cid) { p.push(cid); w.push(`q.customer_id=$${p.length}`); }
+    const rows = await all(`SELECT q.id, q.number, q.revision, q.status, q.quote_date, q.valid_until, q.currency, q.totals, q.follow_up_date,
+      q.customer_id, q.customer_snapshot->>'company' company, q.updated_at,
+      (SELECT count(*)::int FROM quote_items i WHERE i.quote_id=q.id) kalem
+      FROM quotes q WHERE ${w.join(' AND ')} ORDER BY q.updated_at DESC LIMIT 51 OFFSET ${(page - 1) * 50}`, p);
+    return { rows: rows.slice(0, 50), more: rows.length > 50 };
+  } },
+  'GET quote': { fn: async ctx => teklifGetir(idAl(ctx.query)) },
+  'POST quote.save': { fn: async ctx => {
+    const b = ctx.body || {};
+    const id = b.id ? idAl(b) : null;
+    const t = teklifAlanlari(b);
+    const out = await tx(async db => {
+      if (id) {
+        const cur = await db.one('SELECT status, superseded_by FROM quotes WHERE id=$1 FOR UPDATE', [id]);
+        if (!cur) throw new HttpError(404, 'Teklif bulunamadı.');
+        if (cur.status !== 'taslak' || cur.superseded_by) throw new HttpError(409, 'Yalnızca taslak teklifler düzenlenebilir. Değişiklik için "Revize et" kullanın.');
+      }
+      let customer;
+      if (b.new_customer) {
+        customer = await musteriKaydet(db, musteriAlanlari(b.new_customer), null);
+        await audit(ctx, 'musteri_eklendi', 'musteri', customer.id, { company: customer.company }, db);
+      } else {
+        const cid = idAl(b, 'customer_id', 'Müşteri');
+        customer = await db.one('SELECT * FROM customers WHERE id=$1 AND deleted_at IS NULL', [cid]);
+        if (!customer) throw new HttpError(400, 'Müşteri bulunamadı.');
+      }
+      const items = await kalemleriHazirla(db, b.items, id);
+      const row = await teklifKaydet(db, ctx, id, t, items, customer);
+      if (!id) await olay(db, ctx, row.id, 'olusturuldu', null, 'taslak', null);
+      await audit(ctx, id ? 'teklif_guncellendi' : 'teklif_olusturuldu', 'teklif', row.id, { number: row.number, kalem: items.length, toplam: row.totals.toplam, para: row.currency }, db);
+      return teklifGetir(row.id, db);
+    });
+    return out;
+  } },
+  'POST quote.status': { fn: async ctx => {
+    const v = new V(ctx.body);
+    const id = v.int('id', { req: true }); const to = v.oneOf('status', DURUM_KODLARI, { label: 'Durum' });
+    const note = v.str('note', { max: 1000, label: 'Not' }); v.done();
+    return tx(async db => {
+      const cur = await db.one('SELECT id, status, superseded_by, number, customer_id, (SELECT count(*) FROM quote_items i WHERE i.quote_id=quotes.id)::int kalem FROM quotes WHERE id=$1 FOR UPDATE', [id]);
+      if (!cur) throw new HttpError(404, 'Teklif bulunamadı.');
+      if (cur.superseded_by) throw new HttpError(409, 'Bu teklifin yeni bir revizyonu var; durumu yeni revizyonda değiştirin.');
+      if (cur.status === to) return teklifGetir(id, db);
+      if (to === 'taslak') throw new HttpError(409, 'Gönderilmiş teklif taslağa döndürülemez; "Revize et" kullanın.');
+      if (to !== 'taslak' && !cur.kalem) throw new HttpError(409, 'Ürünü olmayan teklif gönderilemez.');
+      await db.q(`UPDATE quotes SET status=$1, updated_at=now(), sent_at = CASE WHEN $1='iletildi' AND sent_at IS NULL THEN now() ELSE sent_at END WHERE id=$2`, [to, id]);
+      await olay(db, ctx, id, 'durum', cur.status, to, note);
+      await audit(ctx, 'teklif_durumu', 'teklif', id, { number: cur.number, from: cur.status, to }, db);
+      return teklifGetir(id, db);
+    });
+  } },
+  'POST quote.followup': { fn: async ctx => {
+    const v = new V(ctx.body);
+    const id = v.int('id', { req: true }); const d = v.date('date', { label: 'Takip tarihi' }); const note = v.str('note', { max: 300, label: 'Not' }); v.done();
+    const r = await one('UPDATE quotes SET follow_up_date=$1, follow_up_note=$2, updated_at=now() WHERE id=$3 RETURNING id, number', [d, note, id]);
+    if (!r) throw new HttpError(404, 'Teklif bulunamadı.');
+    await tx(db => olay(db, ctx, id, 'takip', null, null, d ? `Takip: ${d}${note ? ' – ' + note : ''}` : 'Takip kaldırıldı'));
+    await audit(ctx, 'teklif_takip', 'teklif', id, { date: d });
+    return teklifGetir(id);
+  } },
+  'POST quote.copy': { fn: async ctx => {
+    const v = new V(ctx.body); const id = v.int('id', { req: true }); const cid = v.int('customer_id'); v.done();
+    const src = await teklifGetir(id);
+    const ay = await ayarlar();
+    return tx(async db => {
+      const customer = await db.one('SELECT * FROM customers WHERE id=$1 AND deleted_at IS NULL', [cid || src.customer_id]);
+      if (!customer) throw new HttpError(400, 'Müşteri bulunamadı.');
+      const bugun = (await db.one(`SELECT ${BUGUN}::text d, (${BUGUN} + $1::int)::text g`, [ay.teklif.gecerlilik_gun || 7]));
+      const t = { ...src, quote_date: bugun.d, valid_until: bugun.g, number: null, revision: 0, root_id: null, parent_id: null, follow_up_date: null, follow_up_note: null, request_id: null };
+      const items = src.items.map(i => ({ ...i, specs: i.specs }));
+      const row = await teklifKaydet(db, ctx, null, t, items, customer);
+      await olay(db, ctx, row.id, 'olusturuldu', null, 'taslak', `${src.label} teklifinden kopyalandı`);
+      await audit(ctx, 'teklif_kopyalandi', 'teklif', row.id, { from: src.label, number: row.number }, db);
+      return teklifGetir(row.id, db);
+    });
+  } },
+  'POST quote.revise': { fn: async ctx => {
+    const id = idAl(ctx.body);
+    return tx(async db => {
+      const src = await teklifGetir(id, db);
+      if (src.superseded_by) throw new HttpError(409, 'Bu teklifin zaten daha yeni bir revizyonu var.');
+      if (src.status === 'taslak') throw new HttpError(409, 'Taslak teklif doğrudan düzenlenebilir; revizyon gerekmez.');
+      const customer = await db.one('SELECT * FROM customers WHERE id=$1', [src.customer_id]);
+      const t = { ...src, revision: src.revision + 1, root_id: src.root_id, parent_id: src.id, request_id: src.request_id };
+      const row = await teklifKaydet(db, ctx, null, t, src.items, customer);
+      await db.q('UPDATE quotes SET superseded_by=$1, updated_at=now() WHERE id=$2', [row.id, src.id]);
+      await olay(db, ctx, row.id, 'olusturuldu', null, 'taslak', `${src.label} revize edildi (R${row.revision})`);
+      await olay(db, ctx, src.id, 'revize', null, null, `Yeni revizyon: ${row.number}-R${row.revision}`);
+      await audit(ctx, 'teklif_revize', 'teklif', row.id, { number: row.number, revision: row.revision }, db);
+      return teklifGetir(row.id, db);
+    });
+  } },
+  'POST quote.delete': { fn: async ctx => {
+    const id = idAl(ctx.body);
+    return tx(async db => {
+      const cur = await db.one('SELECT * FROM quotes WHERE id=$1 FOR UPDATE', [id]);
+      if (!cur) throw new HttpError(404, 'Teklif bulunamadı.');
+      if (cur.status !== 'taslak' || cur.superseded_by) throw new HttpError(409, 'Yalnızca taslak teklifler silinebilir.');
+      if (cur.parent_id) await db.q('UPDATE quotes SET superseded_by=NULL WHERE id=$1', [cur.parent_id]);
+      await db.q('UPDATE requests SET quote_id=NULL, status=$2 WHERE quote_id=$1', [id, 'inceleniyor']);
+      await db.q('DELETE FROM quotes WHERE id=$1', [id]);
+      await audit(ctx, 'teklif_silindi', 'teklif', id, { number: cur.number, revision: cur.revision }, db);
+      return { ok: true, parent_id: cur.parent_id };
+    });
+  } },
+
+  // Talepler (PDF / Excel analizi)
+  'GET requests': { fn: async () => ({ rows: await all(`SELECT r.id, r.title, r.filename, r.source, r.status, r.created_at, r.quote_id, r.customer_id, c.company,
+      (SELECT count(*)::int FROM request_lines l WHERE l.request_id=r.id) satir,
+      (SELECT count(*)::int FROM request_lines l WHERE l.request_id=r.id AND l.decision='bekliyor') bekleyen
+      FROM requests r LEFT JOIN customers c ON c.id=r.customer_id ORDER BY r.created_at DESC LIMIT 200`) }) },
+  'GET request': { fn: async ctx => {
+    const id = idAl(ctx.query);
+    const r = await one(`SELECT r.id, r.title, r.filename, r.mime, r.size, r.source, r.status, r.created_at, r.quote_id, r.customer_id, c.company,
+      (r.file_data IS NOT NULL) has_file FROM requests r LEFT JOIN customers c ON c.id=r.customer_id WHERE r.id=$1`, [id]);
+    if (!r) throw new HttpError(404, 'Talep bulunamadı.');
+    r.lines = await all('SELECT * FROM request_lines WHERE request_id=$1 ORDER BY position', [id]);
+    return r;
+  } },
+  'GET request.file': { raw: true, fn: async ctx => {
+    const id = idAl(ctx.query);
+    const r = await one('SELECT filename, mime, file_data FROM requests WHERE id=$1', [id]);
+    if (!r?.file_data) throw new HttpError(404, 'Dosya bulunamadı.');
+    await audit(ctx, 'talep_dosyasi_indirildi', 'talep', id);
+    ctx.res.setHeader('Content-Type', r.mime || 'application/octet-stream');
+    ctx.res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(r.filename || 'talep')}`);
+    ctx.res.end(r.file_data);
+  } },
+  'POST request.upload': { fn: async ctx => {
+    const v = new V(ctx.body);
+    const filename = v.str('filename', { max: 200, label: 'Dosya adı' });
+    const title = v.str('title', { max: 200, label: 'Başlık' });
+    const cid = v.int('customer_id', { label: 'Müşteri' });
+    const text = v.str('text', { max: 100000, label: 'Metin' });
+    v.done();
+    if (cid && !await one('SELECT 1 FROM customers WHERE id=$1 AND deleted_at IS NULL', [cid])) throw new HttpError(400, 'Müşteri bulunamadı.');
+    let sheets, buf = null, mime = null, source = 'dosya';
+    if (text) {
+      source = 'metin';
+      sheets = [{ name: 'Metin', rows: text.split(/\r?\n/).map(l => l.split(/\t|\s{3,}|;/).map(s => s.trim()).filter(Boolean)).filter(r => r.length) }];
+    } else {
+      if (typeof ctx.body.data !== 'string' || !ctx.body.data) throw new HttpError(400, 'Dosya gelmedi.');
+      if (ctx.body.data.length > 4.6e6) throw new HttpError(413, 'Dosya 3,4 MB sınırını aşıyor.');
+      buf = Buffer.from(ctx.body.data, 'base64');
+      if (!buf.length) throw new HttpError(400, 'Dosya boş.');
+      const ext = (filename || '').toLowerCase().split('.').pop();
+      if (buf.slice(0, 5).toString() === '%PDF-') {
+        mime = 'application/pdf';
+        const { readPdf } = await import('./pdftext.js');
+        sheets = await readPdf(buf);
+      } else if (buf.readUInt32LE(0) === 0x04034b50) {
+        mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        sheets = readXlsx(buf);
+      } else if (buf.readUInt32LE(0) === 0xe011cfd0) {
+        throw new HttpError(415, 'Eski Excel (.xls) biçimi desteklenmiyor. Dosyayı Excel\'de "XLSX" olarak kaydedip yükleyin.');
+      } else if (['csv', 'txt', 'tsv'].includes(ext)) {
+        mime = 'text/csv';
+        sheets = readCsv(buf.toString('utf8').replace(/^\uFEFF/, ''));
+      } else throw new HttpError(415, 'Desteklenen dosyalar: PDF, XLSX, CSV.');
+    }
+    const satirlar = tablodanSatirlar(sheets);
+    if (!satirlar.length) throw new HttpError(422, 'Dosyada ürün satırı bulunamadı.');
+    return tx(async db => {
+      const r = await db.one(`INSERT INTO requests(customer_id, source, title, filename, mime, size, file_data, created_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [cid, source, title || filename || 'Talep listesi', filename, mime, buf ? buf.length : null, buf, ctx.user.id]);
+      let pos = 0;
+      for (const s of satirlar) {
+        const m = satirEslestir(s);
+        await db.q(`INSERT INTO request_lines(request_id, position, raw, req_code, req_desc, qty, candidates, suggestion, match_kind, confidence, warnings)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [r.id, ++pos, s.raw, s.code || m.req_code, s.desc, s.qty != null && s.qty > 0 && s.qty < 1e7 ? s.qty : null,
+           JSON.stringify(m.candidates), m.suggestion, m.match_kind, m.confidence, JSON.stringify(m.warnings)]);
+      }
+      await audit(ctx, 'talep_yuklendi', 'talep', r.id, { filename, satir: satirlar.length }, db);
+      return { id: r.id };
+    });
+  } },
+  'POST request.line': { fn: async ctx => {
+    const v = new V(ctx.body);
+    const lid = v.int('line_id', { req: true });
+    const decision = v.oneOf('decision', ['bekliyor', 'onaylandi', 'muadil_onaylandi', 'manuel', 'haric'], { label: 'Karar' });
+    const code = v.str('code', { max: 60, label: 'Ürün kodu' });
+    const qty = v.dec('qty', { scale: 2, min: 0.01, max: 1e7, label: 'Adet' });
+    v.done();
+    return tx(async db => {
+      const l = await db.one(`SELECT l.*, r.status rstatus FROM request_lines l JOIN requests r ON r.id=l.request_id WHERE l.id=$1 FOR UPDATE`, [lid]);
+      if (!l) throw new HttpError(404, 'Satır bulunamadı.');
+      if (l.rstatus !== 'inceleniyor') throw new HttpError(409, 'Bu talep teklife dönüştürüldü; satırlar değiştirilemez.');
+      let chosen = null;
+      if (decision === 'onaylandi') {
+        // "Birebir" onayı yalnızca kod eşleşmesi olan satırda ve önerilen kodla verilebilir
+        if (l.match_kind !== 'birebir') throw new HttpError(400, 'Bu satır için birebir eşleşme yok; muadil veya elle seçim yapın.');
+        chosen = l.suggestion;
+      } else if (decision === 'muadil_onaylandi' || decision === 'manuel') {
+        if (!code) throw new HttpError(400, 'Ürün kodu seçin.');
+        const f = kodBul(code);
+        if (!f) throw new HttpError(400, `${code} katalogda bulunamadı.`);
+        chosen = f.code;
+      }
+      await db.q(`UPDATE request_lines SET decision=$1, chosen_code=$2, qty=COALESCE($3, qty), decided_by=$4, decided_at=now() WHERE id=$5`,
+        [decision, chosen, qty, decision === 'bekliyor' ? null : ctx.user.id, lid]);
+      await audit(ctx, 'talep_satiri_karari', 'talep', l.request_id, { satir: l.position, decision, code: chosen }, db);
+      return db.one('SELECT * FROM request_lines WHERE id=$1', [lid]);
+    });
+  } },
+  'POST request.approveExact': { fn: async ctx => {
+    const id = idAl(ctx.body);
+    const r = await tx(async db => {
+      const rq = await db.one('SELECT status FROM requests WHERE id=$1 FOR UPDATE', [id]);
+      if (!rq) throw new HttpError(404, 'Talep bulunamadı.');
+      if (rq.status !== 'inceleniyor') throw new HttpError(409, 'Bu talep teklife dönüştürüldü.');
+      // Yalnızca uyarısız birebir kod eşleşmeleri toplu onaylanır
+      const res = await db.q(`UPDATE request_lines SET decision='onaylandi', chosen_code=suggestion, decided_by=$2, decided_at=now()
+        WHERE request_id=$1 AND decision='bekliyor' AND match_kind='birebir' AND jsonb_array_length(warnings)=0 RETURNING id`, [id, ctx.user.id]);
+      await audit(ctx, 'talep_toplu_onay', 'talep', id, { satir: res.rowCount }, db);
+      return res.rowCount;
+    });
+    return { approved: r };
+  } },
+  'POST request.update': { fn: async ctx => {
+    const v = new V(ctx.body); const id = v.int('id', { req: true }); const cid = v.int('customer_id'); const title = v.str('title', { max: 200 });
+    const status = v.oneOf('status', ['inceleniyor', 'arsiv'], { req: false }); v.done();
+    if (cid && !await one('SELECT 1 FROM customers WHERE id=$1 AND deleted_at IS NULL', [cid])) throw new HttpError(400, 'Müşteri bulunamadı.');
+    const r = await one(`UPDATE requests SET customer_id=COALESCE($1, customer_id), title=COALESCE($2,title), status=CASE WHEN status='teklife_donustu' THEN status ELSE COALESCE($3,status) END WHERE id=$4 RETURNING id`, [cid, title, status, id]);
+    if (!r) throw new HttpError(404, 'Talep bulunamadı.');
+    await audit(ctx, 'talep_guncellendi', 'talep', id);
+    return { ok: true };
+  } },
+  'POST request.toQuote': { fn: async ctx => {
+    const v = new V(ctx.body); const id = v.int('id', { req: true }); const cur = v.oneOf('currency', PARA_BIRIMLERI, { label: 'Para birimi' }); v.done();
+    const ay = await ayarlar();
+    return tx(async db => {
+      const r = await db.one('SELECT * FROM requests WHERE id=$1 FOR UPDATE', [id]);
+      if (!r) throw new HttpError(404, 'Talep bulunamadı.');
+      if (r.status === 'teklife_donustu') throw new HttpError(409, 'Bu talep zaten teklife dönüştürüldü.');
+      if (!r.customer_id) throw new HttpError(400, 'Önce talebe müşteri seçin.');
+      const lines = await db.all('SELECT * FROM request_lines WHERE request_id=$1 ORDER BY position', [id]);
+      const onayli = lines.filter(l => ['onaylandi', 'muadil_onaylandi', 'manuel'].includes(l.decision) && l.chosen_code);
+      if (!onayli.length) throw new HttpError(400, 'Onaylanmış satır yok. Teklife yalnızca onayladığınız ürünler aktarılır.');
+      const bekleyen = lines.filter(l => l.decision === 'bekliyor').length;
+      const items = onayli.map(l => {
+        const snap = urunKopyasi(l.chosen_code);
+        const muadil = l.decision !== 'onaylandi' && (!l.req_code || kodBul(l.req_code)?.code !== snap.product_code);
+        return { ...snap, qty: l.qty || '1', unit: 'Adet', unit_price: '0', discount_pct: '0', stock_status: ay.teklif.stok, lead_time: null,
+          match_type: muadil ? 'muadil' : 'katalog', requested_text: l.raw.slice(0, 500),
+          note: muadil ? `Muadil öneri – talep: ${(l.req_code ? l.req_code + ' ' : '') + (l.req_desc || '')}`.slice(0, 500) : null };
+      }).map((x, i) => ({ ...x, position: i + 1 }));
+      const customer = await db.one('SELECT * FROM customers WHERE id=$1', [r.customer_id]);
+      const d = await db.one(`SELECT ${BUGUN}::text d, (${BUGUN} + $1::int)::text g`, [ay.teklif.gecerlilik_gun || 7]);
+      const t = { currency: cur, quote_date: d.d, valid_until: d.g, vat_rate: String(ay.teklif.kdv), vat_mode: ay.teklif.kdv_modu, discount_pct: '0',
+        payment_terms: ay.teklif.odeme, shipping_terms: ay.teklif.kargo, delivery_terms: ay.teklif.teslimat, conditions: ay.teklif.kosullar,
+        notes: null, internal_note: `Talep #${id} üzerinden oluşturuldu.${bekleyen ? ` ${bekleyen} satır onaylanmadığı için aktarılmadı.` : ''}`, request_id: id };
+      const row = await teklifKaydet(db, ctx, null, t, items, customer);
+      await olay(db, ctx, row.id, 'olusturuldu', null, 'taslak', `Talep #${id} (${r.filename || r.title}) üzerinden oluşturuldu`);
+      await db.q(`UPDATE requests SET status='teklife_donustu', quote_id=$1 WHERE id=$2`, [row.id, id]);
+      await audit(ctx, 'talep_teklife_donustu', 'talep', id, { quote: row.number, aktarilan: items.length, bekleyen }, db);
+      return { quote_id: row.id, aktarilan: items.length, bekleyen };
+    });
+  } },
+
+  // Ayarlar, kullanıcılar, işlem geçmişi, yedek
+  'GET settings': { fn: async () => ayarlar() },
+  'POST settings.save': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const f = new V(ctx.body.firma); const t = new V(ctx.body.teklif);
+    const firma = {
+      unvan: f.str('unvan', { req: true, max: 200, label: 'Firma unvanı' }), adres: f.str('adres', { max: 400, label: 'Adres' }),
+      telefon: f.str('telefon', { max: 40, label: 'Telefon' }), whatsapp: (f.str('whatsapp', { max: 20, label: 'WhatsApp' }) || '').replace(/\D/g, ''),
+      eposta: f.email('eposta'), web: f.str('web', { max: 120, label: 'Web' }), vergi_dairesi: f.str('vergi_dairesi', { max: 120 }),
+      vergi_no: f.str('vergi_no', { max: 20 }), iban: f.str('iban', { max: 40, label: 'IBAN' }),
+    };
+    const teklif = {
+      onek: (t.str('onek', { max: 6, label: 'Teklif öneki' }) || 'TKL').toUpperCase(), gecerlilik_gun: t.int('gecerlilik_gun', { min: 1, max: 365, label: 'Geçerlilik' }) || 7,
+      kdv: Number(t.dec('kdv', { scale: 2, min: 0, max: 100, label: 'KDV', def: '20' })), kdv_modu: t.oneOf('kdv_modu', ['haric', 'dahil'], { def: 'haric' }),
+      para: t.oneOf('para', PARA_BIRIMLERI, { def: 'TRY' }), odeme: t.str('odeme', { max: 300 }), kargo: t.str('kargo', { max: 300 }),
+      teslimat: t.str('teslimat', { max: 300 }), stok: t.str('stok', { max: 80 }), kosullar: t.str('kosullar', { max: 4000 }),
+    };
+    f.done(); t.done();
+    await tx(async db => {
+      for (const [k, val] of Object.entries({ firma, teklif })) {
+        await db.q(`INSERT INTO settings(key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [k, JSON.stringify(val)]);
+      }
+      await audit(ctx, 'ayarlar_guncellendi', 'ayar', null, null, db);
+    });
+    return ayarlar();
+  } },
+  'GET users': { fn: async ctx => { yoneticiMi(ctx); return { rows: await all('SELECT id, email, name, role, active, created_at, last_login FROM users ORDER BY id') }; } },
+  'POST user.save': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const v = new V(ctx.body);
+    const id = v.int('id'); const email = v.email('email', { req: !id }); const name = v.str('name', { req: true, max: 120, label: 'Ad' });
+    const role = v.oneOf('role', ['yonetici', 'satis'], { label: 'Rol' }); const active = ctx.body.active !== false;
+    const pw = ctx.body.password ? String(ctx.body.password) : null; v.done();
+    if (pw) { const p = passwordProblem(pw); if (p) throw new HttpError(400, p); }
+    if (id === ctx.user.id && (!active || role !== 'yonetici')) throw new HttpError(400, 'Kendi yönetici yetkinizi kaldıramazsınız.');
+    if (!id && !pw) throw new HttpError(400, 'Yeni kullanıcı için şifre belirleyin.');
+    return tx(async db => {
+      let r;
+      if (id) {
+        r = await db.one(`UPDATE users SET name=$1, role=$2, active=$3 ${pw ? ', pass_hash=$5' : ''} WHERE id=$4 RETURNING id,email,name,role,active`,
+          pw ? [name, role, active, id, hashPassword(pw)] : [name, role, active, id]);
+        if (!r) throw new HttpError(404, 'Kullanıcı bulunamadı.');
+        if (!active || pw) await db.q('DELETE FROM sessions WHERE user_id=$1', [id]);
+      } else {
+        if (await db.one('SELECT 1 FROM users WHERE lower(email)=$1', [email])) throw new HttpError(409, 'Bu e-posta ile kullanıcı var.');
+        r = await db.one('INSERT INTO users(email,name,role,pass_hash) VALUES ($1,$2,$3,$4) RETURNING id,email,name,role,active', [email, name, role, hashPassword(pw)]);
+      }
+      await audit(ctx, id ? 'kullanici_guncellendi' : 'kullanici_eklendi', 'kullanici', r.id, { email: r.email, role, active, sifre: !!pw }, db);
+      return r;
+    });
+  } },
+  'GET audit': { fn: async ctx => {
+    const v = new V(ctx.query); const page = v.int('page', { min: 1, max: 100000 }) || 1; const ent = v.oneOf('entity', ['musteri', 'teklif', 'talep', 'kullanici', 'ayar', 'yedek'], { req: false }); v.done();
+    const p = []; let w = 'TRUE';
+    if (ent) { p.push(ent); w = `entity=$1`; }
+    const rows = await all(`SELECT * FROM audit_log WHERE ${w} ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`, p);
+    return { rows: rows.slice(0, 100), more: rows.length > 100 };
+  } },
+  'GET backup.export': { raw: true, fn: async ctx => {
+    yoneticiMi(ctx);
+    const files = ctx.query.files === '1';
+    const data = { format: 'kose-yonetim-yedek', version: 1, created_at: new Date().toISOString(), tables: {} };
+    for (const t of YEDEK_TABLOLARI) {
+      let rows = await all(`SELECT * FROM ${t} ORDER BY 1`);
+      if (t === 'requests') rows = rows.map(r => ({ ...r, file_data: files && r.file_data ? r.file_data.toString('base64') : null }));
+      data.tables[t] = rows;
+    }
+    data.tables.users = await all('SELECT id, email, name, role, active, created_at FROM users ORDER BY id');
+    await audit(ctx, 'yedek_indirildi', 'yedek', null, { dosyalar: files });
+    const name = `kose-yonetim-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    ctx.res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    ctx.res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    ctx.res.end(JSON.stringify(data));
+  } },
+  'POST backup.import': { fn: async ctx => {
+    yoneticiMi(ctx);
+    if (ctx.body.confirm !== 'GERİ YÜKLE') throw new HttpError(400, 'Onay için "GERİ YÜKLE" yazın.');
+    const d = ctx.body.data;
+    if (!d || d.format !== 'kose-yonetim-yedek' || typeof d.tables !== 'object') throw new HttpError(400, 'Geçerli bir yedek dosyası değil.');
+    const users = new Set((await all('SELECT id FROM users')).map(u => u.id));
+    const counts = await tx(async db => {
+      await db.q(`TRUNCATE ${[...YEDEK_TABLOLARI].reverse().filter(t => t !== 'audit_log').join(', ')} RESTART IDENTITY CASCADE`);
+      const out = {};
+      for (const t of YEDEK_TABLOLARI) {
+        if (t === 'audit_log') continue;
+        const rows = Array.isArray(d.tables[t]) ? d.tables[t] : [];
+        const cols = (await db.all(`SELECT column_name, data_type FROM information_schema.columns WHERE table_name=$1 ORDER BY ordinal_position`, [t]));
+        // quotes: kendine referanslar sonra yazılır
+        for (const r of rows) {
+          const row = { ...r };
+          for (const k of ['user_id', 'created_by', 'decided_by']) if (k in row && row[k] && !users.has(row[k])) row[k] = null;
+          if (t === 'quotes') { row._sup = row.superseded_by; row.superseded_by = null; row.parent_id = null; }
+          if (t === 'requests' && row.file_data) row.file_data = Buffer.from(row.file_data, 'base64');
+          const use = cols.filter(c => c.column_name in row);
+          await db.q(`INSERT INTO ${t}(${use.map(c => c.column_name).join(',')}) VALUES (${use.map((_, i) => '$' + (i + 1)).join(',')})`,
+            use.map(c => { const val = row[c.column_name]; return val !== null && typeof val === 'object' && !Buffer.isBuffer(val) ? JSON.stringify(val) : val; }));
+        }
+        if (t === 'quotes') for (const r of rows) await db.q('UPDATE quotes SET superseded_by=$1, parent_id=$2 WHERE id=$3', [r.superseded_by || null, r.parent_id || null, r.id]);
+        if (cols.some(c => c.column_name === 'id')) await db.q(`SELECT setval(pg_get_serial_sequence('${t}','id'), GREATEST(1,(SELECT coalesce(max(id),0) FROM ${t})))`);
+        out[t] = rows.length;
+      }
+      await audit(ctx, 'yedek_geri_yuklendi', 'yedek', null, out, db);
+      return out;
+    });
+    return { ok: true, counts };
+  } },
+};
+
+const YEDEK_TABLOLARI = ['settings', 'counters', 'customers', 'contact_log', 'quotes', 'quote_items', 'quote_events', 'requests', 'request_lines', 'audit_log'];

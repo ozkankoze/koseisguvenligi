@@ -9,6 +9,7 @@ Kilitleme etiketleme (EKED / LOTO) ekipmanları sitesi. Statik HTML; derleme ad�
 - `assets/` – iç sayfaların ortak CSS ve JS dosyaları
 - `urunler/` – ürün fotoğrafları (WebP)
 - `sitemap.xml`, `robots.txt`, `404.html`
+- `yonetim/`, `api/` – teklif ve müşteri yönetim paneli (V1); ayrıntılar `yonetim/README.md`
 - `vercel.json` – Vercel ayarları (temiz adresler, www yönlendirmesi, önbellek); `.htaccess` – Apache hosting için aynı ayarlar
 
 Giriş videosu için `video/giris.mp4` (ve isteğe bağlı `video/giris-poster.webp`) eklenmesi yeterli.
