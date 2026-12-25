@@ -9,6 +9,7 @@ const URL_ = process.env.TEST_DATABASE_URL;
 if (!URL_) { test('TEST_DATABASE_URL yok — web talep testleri atlandı', { skip: true }, () => {}); }
 else {
 process.env.DATABASE_URL = URL_;
+process.env.WEB_TALEP_FORMU = 'acik';
 const F = new URL('./fixtures/', import.meta.url);
 const { default: admin } = await import('../api/admin.js');
 const { default: talep } = await import('../api/teklif-talebi.js');

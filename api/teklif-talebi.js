@@ -31,6 +31,8 @@ export default async function handler(req, res) {
   res.setHeader('Referrer-Policy', 'same-origin');
   const gonder = (status, obj) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify(obj)); };
   try {
+    // Herkese açık form, KVKK uzman onayı tamamlanıp açıkça etkinleştirilene kadar kapalıdır (Vercel: WEB_TALEP_FORMU=acik).
+    if (process.env.WEB_TALEP_FORMU !== 'acik') throw new HttpError(404, 'Bu form şu anda kullanımda değil.');
     if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); throw new HttpError(405, 'Yalnızca POST.'); }
     // başka sitelerden gönderim engeli: aynı köken + özel başlık (tarayıcı başka kökenden bunu ön kontrolsüz gönderemez)
     if (req.headers['x-kose-talep'] !== '1' || !ayniKoken(req)) throw new HttpError(403, 'İstek reddedildi.');

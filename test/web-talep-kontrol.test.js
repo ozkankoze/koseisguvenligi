@@ -16,6 +16,7 @@ const URL_ = process.env.TEST_DATABASE_URL;
 if (!URL_) { test('TEST_DATABASE_URL yok — atlandı', { skip: true }, () => {}); }
 else {
 process.env.DATABASE_URL = URL_;
+process.env.WEB_TALEP_FORMU = 'acik';
 for (const k of ['VERCEL', 'VERCEL_ENV', 'PREVIEW_DATABASE_URL']) delete process.env[k];
 const F = new URL('./fixtures/', import.meta.url);
 const { default: admin } = await import('../api/admin.js');
@@ -299,4 +300,34 @@ test('büyük yedek: dosyalar yedekler arasında tek kopya; parçalı indirme ve
   assert.equal(kalan, beklenen, 'yalnızca güncel verideki dosyaların kopyası kaldı; silinen 6 dosyanınki temizlendi');
   assert.equal((await raw.query(`SELECT count(*)::int n FROM backup_blobs b WHERE NOT EXISTS (SELECT 1 FROM request_files f WHERE f.sha256=b.sha256) AND b.size = 3145728`)).rows[0].n, 0);
 });
+
+test('form kapalıyken (varsayılan) herkese açık uç nokta hiçbir şey kaydetmez', async () => {
+  const once = (await raw.query('SELECT count(*)::int n FROM requests')).rows[0].n;
+  for (const deger of [undefined, '', 'kapali', 'ACIK', '1']) {
+    if (deger === undefined) delete process.env.WEB_TALEP_FORMU; else process.env.WEB_TALEP_FORMU = deger;
+    assert.equal((await gonder(govde(FORM(), [png]))).status, 404, String(deger));
+  }
+  process.env.WEB_TALEP_FORMU = 'acik';
+  assert.equal((await raw.query('SELECT count(*)::int n FROM requests')).rows[0].n, once);
+});
+
+test('panelden deneme bildirimi: yalnızca yönetici, yalnızca ayardaki alıcıya, müşteri bilgisi yok', async () => {
+  envAyarla(smtpEnv); gelen.length = 0;
+  await api('auth.login', { body: { email: 'yonetici@test.local', password: 'GucluSifre123' } });
+  const durum = await api('notify.status');
+  assert.equal(durum.status, 200); assert.equal(durum.data.ayarli, true); assert.deepEqual(durum.data.alicilar, ['yonetici@test.local']);
+  const r = await api('notify.test', { body: {} });
+  assert.equal(r.status, 200); assert.equal(r.data.durum, 'gonderildi', JSON.stringify(r.data));
+  assert.equal(gelen.length, 1); assert.deepEqual(gelen[0].rcpt.map(x => x.replace(/[<>\s]/g, '')), ['yonetici@test.local']);
+  assert.match(gelen[0].data, /Deneme_bildirimi/); assert.ok(!/SMTP_PASS|password/i.test(JSON.stringify(r.data)));
+  smtpKapali = true;
+  const h = await api('notify.test', { body: {} }); smtpKapali = false;
+  assert.equal(h.data.durum, 'hata');
+  envAyarla({});
+  assert.equal((await api('notify.test', { body: {} })).data.durum, 'ayarsiz');
+  const c0 = cookie; cookie = '';
+  assert.equal((await api('notify.test', { body: {} })).status, 401, 'oturumsuz');
+  cookie = c0;
+});
+
 }

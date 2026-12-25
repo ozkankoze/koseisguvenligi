@@ -63,3 +63,26 @@ export async function yoneticiyeBildir(t, env = process.env) {
     return { durum: 'hata', hata: tekSatir(e?.message || e, 200) };
   }
 }
+
+// Panelden bağlantı ve teslim denemesi: yalnızca ortam değişkenindeki alıcılara, müşteri bilgisi içermeyen bir deneme e-postası.
+export async function denemeBildirimi(kim, env = process.env) {
+  const a = bildirimAyari(env);
+  if (!a.acik) return { durum: 'ayarsiz', eksik: a.eksik };
+  const ozet = { alicilar: a.alicilar, gonderen: a.gonderen, sunucu: `${a.smtp.host}:${a.smtp.port}`, guvenlik: a.smtp.secure ? 'SSL/TLS' : 'STARTTLS' };
+  try {
+    const tasiyici = _tasiyici || nodemailer.createTransport(a.smtp);
+    const t0 = Date.now();
+    if (tasiyici.verify) await Promise.race([tasiyici.verify(), new Promise((_, no) => setTimeout(() => no(new Error('zaman aşımı (9 sn)')), 9000))]);
+    const baglanti = Date.now() - t0;
+    const zaman = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+    const r = await Promise.race([tasiyici.sendMail({
+      from: a.gonderen, to: a.alicilar, headers: { 'Auto-Submitted': 'auto-generated' },
+      subject: 'Deneme bildirimi — Köse İş Güvenliği yönetim paneli',
+      text: `Bu bir deneme e-postasıdır.\n\nWeb sitesinden yeni teklif talebi geldiğinde bildirimler bu adrese gönderilecek.\nDeneme zamanı: ${zaman}\nGönderen kullanıcı: ${tekSatir(kim, 80)}\n\nMüşteri bilgisi içermez.`,
+      html: `<div style="font:15px/1.5 Arial,sans-serif;color:#16171a"><p><b>Bu bir deneme e-postasıdır.</b></p><p>Web sitesinden yeni teklif talebi geldiğinde bildirimler bu adrese gönderilecek.</p><p style="color:#585b63;font-size:13px">Deneme zamanı: ${esc(zaman)} · Gönderen kullanıcı: ${esc(tekSatir(kim, 80))}<br>Müşteri bilgisi içermez.</p></div>`,
+    }), new Promise((_, no) => setTimeout(() => no(new Error('zaman aşımı (12 sn)')), 12000))]);
+    return { durum: 'gonderildi', ...ozet, baglanti_ms: baglanti, kabul: (r.accepted || []).map(String), red: (r.rejected || []).map(String), yanit: tekSatir(r.response, 160) };
+  } catch (e) {
+    return { durum: 'hata', ...ozet, hata: tekSatir(e?.message || e, 240), kod: tekSatir(e?.code || e?.responseCode, 40) };
+  }
+}

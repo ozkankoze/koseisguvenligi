@@ -2,6 +2,7 @@ import { q, one, all, tx } from './db.js';
 import { V, HttpError, vergiNoGecerli } from './valid.js';
 import { login, logout, hashPassword, verifyPassword, passwordProblem, dropOtherSessions } from './auth.js';
 import { urunKopyasi, kodBul, katalogListesi } from './katalog.js';
+import { denemeBildirimi } from './bildirim.js';
 import { yedekVerisi, sikistir, ac, anlikYedek, geriYukle, refCoz, PARCA, YUKLEME_PARCA } from './yedek.js';
 import nodeCrypto from 'node:crypto';
 import { veritabaniOrtami } from './db.js';
@@ -947,6 +948,18 @@ export const ROUTES = {
     return { id };
   } },
 
+  'POST notify.test': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const r = await denemeBildirimi(ctx.user.name || ctx.user.email);
+    await audit(ctx, 'bildirim_denemesi', 'ayar', null, { durum: r.durum, alici: r.alicilar?.length || 0, hata: r.hata || null });
+    return r;
+  } },
+  'GET notify.status': { fn: async ctx => {
+    yoneticiMi(ctx);
+    const { bildirimAyari } = await import('./bildirim.js');
+    const a = bildirimAyari();
+    return { ayarli: a.acik, eksik: a.eksik || [], alicilar: a.alicilar || [], form_acik: process.env.WEB_TALEP_FORMU === 'acik' };
+  } },
   'GET settings': { fn: async () => ayarlar() },
   'POST settings.save': { fn: async ctx => {
     yoneticiMi(ctx);

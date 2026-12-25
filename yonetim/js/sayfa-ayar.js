@@ -85,6 +85,22 @@ async function parcaliYukle(gzBuf, ilerleme) {
   return { upload: token, sha256: hex(await crypto.subtle.digest('SHA-256', gzBuf)) };
 }
 
+function Bildirim() {
+  const { data, error } = useApi('notify.status');
+  const [r, setR] = useState(null), [busy, setBusy] = useState(false);
+  const dene = async () => { setBusy(true); setR(null); try { setR(await api('notify.test', { body: {} })); } catch (e) { hataGoster(e); } finally { setBusy(false); } };
+  return html`<div class="card mt" data-bildirim><div class="hd"><h2>Web talebi e-posta bildirimi</h2></div><div class="bd small frow">
+    ${error ? html`<div class="ferr">${error.message}</div>` : !data ? html`<span class="muted">Yükleniyor…</span>` : html`
+      <div>Web sitesi teklif formu: ${data.form_acik ? html`<b style="color:var(--ok)">Açık</b>` : html`<b>Kapalı</b> <span class="muted">(KVKK onayı sonrası açılacak)</span>`}</div>
+      <div>Bildirim ayarları: ${data.ayarli ? html`<b style="color:var(--ok)">Tamam</b> — alıcı: ${data.alicilar.join(', ')}` : html`<b style="color:var(--warn)">Eksik</b> — ${data.eksik.join(', ')}`}</div>
+      <div class="btns"><button class="btn" disabled=${busy || !data.ayarli} onClick=${dene}>${busy ? 'Gönderiliyor…' : 'Deneme bildirimi gönder'}</button></div>
+      ${r && html`<div class=${'tag-ro'} role="status">${r.durum === 'gonderildi'
+        ? html`<span>Gönderildi: ${(r.kabul || []).join(', ')} · sunucu ${r.sunucu} (${r.guvenlik}) · bağlantı ${r.baglanti_ms} ms${r.red?.length ? ` · reddedilen: ${r.red.join(', ')}` : ''}</span>`
+        : html`<span>Gönderilemedi: ${r.hata || r.eksik?.join(', ')}${r.kod ? ` (${r.kod})` : ''}${r.sunucu ? ` · ${r.sunucu} ${r.guvenlik}` : ''}</span>`}</div>`}
+      <span class="muted">Deneme e-postası yalnızca yukarıdaki alıcılara gider ve müşteri bilgisi içermez.</span>`}
+  </div></div>`;
+}
+
 function Yedek() {
   const inp = useRef();
   const { data, reload } = useApi('backups');
@@ -210,7 +226,7 @@ export function Ayarlar({ user }) {
     </div>
     <div class="grid g2 mt">
       <div>${yon && html`<${Kullanicilar} me=${user} />`}<${SifreDegistir} /></div>
-      <div>${yon && html`<${Yedek} /><${Sistem} />`}</div>
+      <div>${yon && html`<${Yedek} /><${Bildirim} /><${Sistem} />`}</div>
     </div>
   </${Sayfa}>`;
 }
