@@ -8,7 +8,7 @@ const KALIPLAR = [
   [/postgres(?:ql)?:\/\/[^\s:'"`@\/]+:[^\s@'"`]+@(?!localhost|127\.0\.0\.1)[^\s'"`]+/i, 'Parolalı uzak veritabanı bağlantısı'],
   [/\bnpg_[A-Za-z0-9]{10,}/, 'Neon parolası'],
   [/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/, 'Özel anahtar'],
-  [/\b(?:ADMIN_BOOTSTRAP_PASSWORD|CRON_SECRET|DATABASE_URL)\s*=\s*['"]?[^\s'"$.:<]{6,}(?=['"\s]|$)/m, 'Ortam değişkeni değeri'],
+  [/\b(?:ADMIN_BOOTSTRAP_PASSWORD|CRON_SECRET|DATABASE_URL|PREVIEW_DATABASE_URL|SMTP_PASS|TALEP_GIZLI)\s*=\s*['"]?[^\s'"$.:<]{6,}(?=['"\s]|$)/m, 'Ortam değişkeni değeri'],
   [/\bvercel_[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}/, 'Erişim anahtarı'],
 ];
 test('takip edilen dosyalarda gizli bilgi yok', () => {

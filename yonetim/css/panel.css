@@ -265,7 +265,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 
 /* tablet */
 @media (max-width:1180px){
-  .split{grid-template-columns:1fr}
+  .split{grid-template-columns:minmax(0,1fr)}
   .stick{position:static}
   .g5{grid-template-columns:repeat(3,minmax(0,1fr))}
   .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -393,3 +393,17 @@ img.kimg{width:86px;height:86px;object-fit:contain;border:1px solid var(--line);
 .ekb summary{cursor:pointer;font-size:12px;color:var(--mut)}
 .ekg{display:grid;grid-template-columns:120px 1fr 140px auto;gap:6px;margin-top:6px;align-items:center}
 @media (max-width:720px){.ekg{grid-template-columns:1fr 1fr}}
+
+/* web sitesi talepleri */
+.badge.b-web{background:#eef3ff;color:#2a4fa8}
+.badge.b-yeni{background:var(--red);color:#fff}
+tr.yeni td{background:#fffaf0}
+.not-kutu{margin-top:4px;padding:8px 10px;background:#f6f7f9;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ek-liste{display:grid;gap:10px}
+.ek{display:flex;align-items:center;gap:10px;min-width:0}
+.ek-ad{display:flex;flex-direction:column;min-width:0;flex:1}
+.ek-ad b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ek-ikon{flex:none;width:44px;height:44px;border-radius:8px;background:#f1f2f4;display:grid;place-items:center;font-size:11px;font-weight:700;color:#555}
+.ek-gorsel{flex:none;width:44px;height:44px;border-radius:8px;overflow:hidden;background:#f1f2f4}
+.ek-gorsel img{width:100%;height:100%;object-fit:cover;display:block}
+[data-kanal-filtre]{gap:6px}

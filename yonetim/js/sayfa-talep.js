@@ -2,7 +2,7 @@ import { benzerlik, canvasOzellik, gorselOzellik } from './gorsel-benzerlik.js';
 import { html, useState, useEffect, useRef, useMemo, api, useApi, Sayfa, Yukleniyor, Hata, Modal, Alan, Bos, I, go, toast, hataGoster, zamanYaz, onayla } from './ui.js';
 import { PARA_BIRIMLERI, PARA_AD } from './hesap.js';
 import { katalogYukle, katalogAra } from './katalog.js';
-import { MusteriSec } from './sayfa-musteri.js';
+import { MusteriSec, MusteriFormu } from './sayfa-musteri.js';
 import { OZAD, ozDeger } from './urunbilgi-ortak.js';
 
 const TUR = { birebir: 'Birebir kod', tam: 'Tam uyumlu', muadil: 'Muadil aday', eksik: 'Eksik teknik bilgi', belirsiz: 'Emin değil', yok: 'Eşleşme yok', katalog_disi: 'Katalog dışı orijinal ürün' };
@@ -22,6 +22,8 @@ export function Talepler() {
   const [drag, setDrag] = useState(false);
   const inp = useRef();
   const [ocrDosya, setOcrDosya] = useState(null);
+  const [kanal, setKanal] = useState(() => { try { return sessionStorage.getItem('talepKanal') || ''; } catch { return ''; } });
+  const kanalSec = k => { setKanal(k); try { sessionStorage.setItem('talepKanal', k); } catch {} };
   const gonder = async (body, ocrIcin) => {
     setBusy(true);
     try { const r = await api('request.upload', { body: { ...body, customer_id: musteri?.id } }); toast('Liste analiz edildi', 'ok'); go('/talep/' + r.id); }
@@ -70,15 +72,19 @@ export function Talepler() {
         </ol></div></div>
     </div>
 
-    <div class="card mt"><div class="hd"><h2>Talepler</h2></div>
-      ${error ? html`<div class="bd ferr">${error.message}</div>` : !data ? html`<div class="bd muted">Yükleniyor…</div>` : data.rows.length ? html`<div class="tbl-wrap"><table class="tbl resp">
+    <div class="card mt"><div class="hd"><h2>Talepler</h2><span class="sp"></span>
+      ${data && html`<div class="row wrap" role="group" aria-label="Kaynağa göre filtrele" data-kanal-filtre>${[['', 'Tümü', data.rows.length], ['web', 'Web sitesi', data.rows.filter(r => r.channel === 'web').length], ['panel', 'Panel', data.rows.filter(r => r.channel !== 'web').length]]
+        .map(([k, l, n]) => html`<button class=${'chip' + (kanal === k ? ' on' : '')} aria-pressed=${kanal === k} onClick=${() => kanalSec(k)}>${l}<span>${n}</span></button>`)}</div>`}</div>
+      ${error ? html`<div class="bd ferr">${error.message}</div>` : !data ? html`<div class="bd muted">Yükleniyor…</div>` : data.rows.filter(r => !kanal || (kanal === 'web' ? r.channel === 'web' : r.channel !== 'web')).length ? html`<div class="tbl-wrap"><table class="tbl resp">
         <thead><tr><th>Talep</th><th>Müşteri</th><th>Yüklenme</th><th class="r">Satır</th><th>Durum</th></tr></thead>
-        <tbody>${data.rows.map(r => html`<tr class="click" onClick=${() => go('/talep/' + r.id)}>
-          <td data-l="Talep"><b>${r.title || r.filename}</b>${r.filename && r.title !== r.filename && html`<div class="small muted">${r.filename}</div>`}</td>
-          <td data-l="Müşteri">${r.company || html`<span class="muted">Seçilmedi</span>`}</td>
+        <tbody>${data.rows.filter(r => !kanal || (kanal === 'web' ? r.channel === 'web' : r.channel !== 'web')).map(r => html`<tr class=${'click' + (r.channel === 'web' && !r.seen_at ? ' yeni' : '')} onClick=${() => go('/talep/' + r.id)}>
+          <td data-l="Talep">${r.channel === 'web' && html`<span class="badge b-web">Web sitesi</span> `}${r.channel === 'web' && !r.seen_at && html`<span class="badge b-yeni">Yeni</span> `}<b>${r.title || r.filename}</b>
+            ${r.ref_no ? html`<div class="small muted">Ref. <span class="num">${r.ref_no}</span>${r.dosya ? ` · ${r.dosya} dosya` : ''}</div>` : r.filename && r.title !== r.filename && html`<div class="small muted">${r.filename}</div>`}</td>
+          <td data-l="Müşteri">${r.company || (r.web_firma ? html`<span>${r.web_firma}</span> <span class="small muted">(kayıtsız)</span>` : html`<span class="muted">Seçilmedi</span>`)}</td>
           <td data-l="Yüklenme">${zamanYaz(r.created_at)}</td>
           <td class="r num" data-l="Satır">${r.satir}${r.bekleyen && r.status === 'inceleniyor' ? html` <span class="badge b-revizyon">${r.bekleyen} bekliyor</span>` : ''}</td>
           <td data-l="Durum">${r.status === 'teklife_donustu' ? html`<span class="badge b-onaylandi">Teklife dönüştü</span>` : r.status === 'arsiv' ? html`<span class="badge">Arşiv</span>` : html`<span class="badge b-iletildi">İnceleniyor</span>`}</td></tr>`)}</tbody></table></div>`
+      : kanal ? html`<${Bos} title=${kanal === 'web' ? 'Web sitesinden henüz talep gelmedi' : 'Panelden yüklenen talep yok'} />`
       : html`<${Bos} title="Henüz talep yok"><div>Müşteriden gelen PDF veya Excel listesini yukarıdan yükleyin.</div></${Bos}>`}
     </div>
   </${Sayfa}>`;
@@ -303,6 +309,49 @@ function BelgeBilgisi({ b }) {
   </div></div>`;
 }
 
+const BOYUT = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const TUR_AD = { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV', jpg: 'Görsel', png: 'Görsel', webp: 'Görsel' };
+const ekUrl = (f, ek = '') => '/api/admin/?r=request.attachment&id=' + f.id + ek;
+
+// Web sitesinden gelen talep: iletişim bilgileri, ekler, müşteri kaydı. Müşteriye hiçbir şey otomatik gönderilmez.
+function WebTalepKart({ r, kilit, onMusteri }) {
+  const c = r.contact || {};
+  const [form, setForm] = useState(false);
+  const es = c.eslesen_musteri;
+  const tel = String(c.telefon || '').replace(/[^\d+]/g, '');
+  return html`<div class="card" data-web-talep><div class="hd"><h2>Web sitesi talebi</h2><span class="sp"></span><span class="badge b-web">Ref. ${r.ref_no}</span></div><div class="bd small frow">
+    <dl class="dl">
+      <dt>Firma</dt><dd><b>${c.firma}</b></dd>
+      <dt>Yetkili</dt><dd>${c.yetkili}</dd>
+      <dt>Telefon</dt><dd><a href=${'tel:' + tel}>${c.telefon}</a></dd>
+      <dt>E-posta</dt><dd><a href=${'mailto:' + c.eposta}>${c.eposta}</a></dd>
+      <dt>Gönderim</dt><dd>${zamanYaz(r.created_at)}</dd>
+      <dt>KVKK</dt><dd>${c.kvkk_onay ? html`<span style="color:var(--ok)">Aydınlatma metni okundu</span> <span class="muted">(${zamanYaz(c.kvkk_onay)})</span>` : '—'}${c.acik_riza ? html`<div>Açık rıza verildi (${zamanYaz(c.acik_riza)})</div>` : ''}</dd>
+    </dl>
+    ${c.aciklama && html`<div><span class="lbl">Müşteri açıklaması</span><div class="not-kutu">${c.aciklama}</div></div>`}
+    ${!kilit && !r.customer_id && html`
+      ${es && html`<div class="tag-ro">${I.uyari}<span>Bu iletişim bilgileri kayıtlı <b>${es.company}</b> müşterisiyle eşleşiyor (${es.neden}). Doğruysa bağlayın.</span></div>
+        <button class="btn" onClick=${() => onMusteri({ id: es.id, company: es.company })}>${I.tamam} ${es.company} ile eşleştir</button>`}
+      <button class="btn" onClick=${() => setForm(true)}>${I.arti} Yeni müşteri olarak kaydet</button>`}
+    <span class="muted">Fiyat, muadil ürün veya stok bilgisi müşteriye yalnızca siz teklif hazırlayıp gönderdiğinizde iletilir.</span>
+    ${form && html`<${MusteriFormu} ilk=${{ company: c.firma, contact: c.yetkili, phone: c.telefon, email: c.eposta, notes: `Web sitesi teklif talebi ${r.ref_no}` }}
+      onClose=${() => setForm(false)} onSaved=${m => { setForm(false); onMusteri(m); }} />`}
+  </div></div>`;
+}
+
+function EkDosyalar({ files }) {
+  return html`<div class="card" data-ekler><div class="hd"><h2>Yüklenen dosyalar (${files.length})</h2></div><div class="bd ek-liste">
+    ${files.map(f => html`<div class="ek">
+      ${['jpg', 'png', 'webp'].includes(f.kind) ? html`<a href=${ekUrl(f)} target="_blank" rel="noopener" class="ek-gorsel"><img src=${ekUrl(f, '&onizleme=1')} alt=${f.filename} loading="lazy" /></a>`
+        : html`<span class="ek-ikon">${TUR_AD[f.kind]}</span>`}
+      <div class="ek-ad"><b title=${f.filename}>${f.filename}</b>
+        <span class="small muted">${TUR_AD[f.kind]} · ${BOYUT(f.size)}${f.lines ? ` · ${f.lines} satır okundu` : ''}</span>
+        ${f.note && html`<span class="small" style="color:var(--warn)">${f.note}</span>`}</div>
+      <div class="row">${f.kind !== 'xlsx' && f.kind !== 'csv' && html`<a class="btn sm" href=${ekUrl(f)} target="_blank" rel="noopener">Aç</a>`}<a class="btn sm" href=${ekUrl(f, '&indir=1')}>${I.indir}</a></div>
+    </div>`)}
+  </div></div>`;
+}
+
 export function TalepSayfasi({ id }) {
   const { data: r, error, reload, setData } = useApi('request', { id });
   const [para, setPara] = useState('TRY');
@@ -333,7 +382,7 @@ export function TalepSayfasi({ id }) {
   const adetToplam = r.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0);
   const adetsiz = r.lines.filter(l => l.qty == null).length;
   return html`<${Sayfa} title=${r.title || r.filename || 'Talep'} crumb=${html`<a href="#/talepler">Talep analizi</a> · ${zamanYaz(r.created_at)}`}
-    actions=${html`${r.has_file && html`<a class="btn" href=${'/api/admin/?r=request.file&id=' + r.id}>${I.indir} Orijinal dosya</a>`}
+    actions=${html`${r.has_file && r.channel !== 'web' && html`<a class="btn" href=${'/api/admin/?r=request.file&id=' + r.id}>${I.indir} Orijinal dosya</a>`}
       ${r.quote_id && html`<a class="btn d" href=${'#/teklif/' + r.quote_id}>${I.teklif} Teklife git</a>`}`}>
     ${r.ocr && html`<div class="tag-ro">${I.uyari}<span>Bu liste taranmış belgeden <b>yerel OCR</b> ile okundu. Kodlar ve adetler yanlış okunmuş olabilir; her satırı asıl belgeyle karşılaştırıp tek tek onaylayın. Toplu onay kapalıdır.</span></div>`}
     <div class="split">
@@ -347,6 +396,8 @@ export function TalepSayfasi({ id }) {
         ${!lines.length && html`<div class="card"><${Bos} title="Bu filtrede satır yok" /></div>`}
       </div>
       <div class="stick">
+        ${r.channel === 'web' && html`<${WebTalepKart} r=${r} kilit=${kilit} onMusteri=${musteri} />`}
+        ${r.files?.length > 0 && html`<${EkDosyalar} files=${r.files} />`}
         ${r.doc_info && Object.keys(r.doc_info).length > 0 && html`<${BelgeBilgisi} b=${r.doc_info} />`}
         <div class="card"><div class="hd"><h2>Özet</h2></div><div class="bd frow">
           ${kilit ? html`<div><span class="lbl">Müşteri</span><div><b>${r.company}</b></div></div>` : html`<${MusteriSec} value=${r.customer_id ? { id: r.customer_id, company: r.company } : null} onChange=${musteri} />`}
