@@ -3,6 +3,7 @@ import {
   tarihYaz, zamanYaz, debounce, onayla, TarihGirdi,
 } from './ui.js';
 import { paraYaz, DURUM_AD } from './hesap.js';
+import { HITAP_SECENEK, hitapBelirle } from './ortak/hitap.js';
 
 const ALANLAR = [
   ['company', 'Firma unvanı', true], ['contact', 'Yetkili kişi'], ['phone', 'Telefon'], ['whatsapp', 'WhatsApp'], ['email', 'E-posta'],
@@ -11,13 +12,13 @@ const ALANLAR = [
 export const ILETISIM_AD = { telefon: 'Telefon', whatsapp: 'WhatsApp', eposta: 'E-posta', toplanti: 'Toplantı', ziyaret: 'Ziyaret', not: 'Not' };
 
 export function MusteriFormu({ ilk, onSaved, onClose }) {
-  const [f, set] = useState({ ...Object.fromEntries(ALANLAR.map(a => [a[0], ''])), address: '', notes: '', follow_up_date: '', follow_up_note: '', ...(ilk || {}) });
+  const [f, set] = useState({ ...Object.fromEntries(ALANLAR.map(a => [a[0], ''])), address: '', notes: '', follow_up_date: '', follow_up_note: '', ...(ilk || {}), salutation: ilk?.salutation || 'otomatik' });
   const [err, setErr] = useState({});
   const [busy, setBusy] = useState(false);
   const kaydet = async () => {
     setBusy(true);
     try {
-      const body = Object.fromEntries(Object.entries(f).filter(([k]) => [...ALANLAR.map(a => a[0]), 'address', 'notes', 'follow_up_date', 'follow_up_note', 'id'].includes(k)));
+      const body = Object.fromEntries(Object.entries(f).filter(([k]) => [...ALANLAR.map(a => a[0]), 'address', 'notes', 'follow_up_date', 'follow_up_note', 'salutation', 'id'].includes(k)));
       const r = await api('customer.save', { body }); toast(ilk?.id ? 'Müşteri güncellendi' : 'Müşteri eklendi', 'ok'); onSaved(r);
     } catch (e) { setErr(e.fields || {}); hataGoster(e); } finally { setBusy(false); }
   };
@@ -27,6 +28,8 @@ export function MusteriFormu({ ilk, onSaved, onClose }) {
       <${Alan} label="Firma unvanı" req err=${err.company}>${inp('company')}</${Alan}>
       <div class="grid g2">
         <${Alan} label="Yetkili kişi" err=${err.contact}>${inp('contact')}</${Alan}>
+        <${Alan} label="Hitap" err=${err.salutation} hint=${html`Mesajlarda: <b data-hitap-onizleme>${hitapBelirle(f.contact, f.salutation).metin}</b>${hitapBelirle(f.contact, f.salutation).kaynak === 'belirsiz' ? ' — addan belirlenemedi, tahmin yapılmadı' : ''}`}>
+          <select class="in" aria-label="Hitap" value=${f.salutation || 'otomatik'} onChange=${e => set({ ...f, salutation: e.target.value })}>${HITAP_SECENEK.map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select></${Alan}>
         <${Alan} label="Sektör" err=${err.sector}>${inp('sector', 'text', { list: 'sektorler' })}</${Alan}>
         <${Alan} label="Telefon" err=${err.phone}>${inp('phone', 'tel')}</${Alan}>
         <${Alan} label="WhatsApp" err=${err.whatsapp} hint="Ülke koduyla: 90 5xx…">${inp('whatsapp', 'tel')}</${Alan}>
@@ -141,6 +144,7 @@ export function MusteriSayfasi({ id }) {
         <div class="card"><div class="hd"><h2>Firma bilgileri</h2></div><div class="bd">
           <dl class="dl">
             <dt>Yetkili</dt><dd>${c.contact || '—'}</dd>
+            <dt>Hitap</dt><dd>${hitapBelirle(c.contact, c.salutation).metin} <span class="muted small">(${(HITAP_SECENEK.find(h => h[0] === (c.salutation || 'otomatik')) || HITAP_SECENEK[0])[1]})</span></dd>
             <dt>Telefon</dt><dd>${tel ? html`<a href=${'tel:' + tel}>${c.phone}</a>` : '—'}</dd>
             <dt>WhatsApp</dt><dd>${wa ? html`<a href=${'https://wa.me/' + wa} target="_blank" rel="noopener noreferrer">${c.whatsapp}</a>` : '—'}</dd>
             <dt>E-posta</dt><dd>${c.email ? html`<a href=${'mailto:' + c.email}>${c.email}</a>` : '—'}</dd>

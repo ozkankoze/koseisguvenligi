@@ -48,7 +48,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -324,6 +324,9 @@ CREATE TABLE IF NOT EXISTS backups (
   created_by int,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- V1.5: müşteri hitabı (otomatik | bey | hanim | hitapsiz)
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS salutation text NOT NULL DEFAULT 'otomatik' CHECK (salutation IN ('otomatik','bey','hanim','hitapsiz'));
 `;
 
 // Test / üretim ayrımı: veritabanı ilk kullanıldığı ortamla etiketlenir. Önizleme (test) dağıtımı üretim

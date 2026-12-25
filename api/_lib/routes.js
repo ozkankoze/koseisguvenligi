@@ -65,6 +65,7 @@ function musteriAlanlari(src) {
   const m = {
     company: v.str('company', { req: true, max: 200, label: 'Firma unvanı' }),
     contact: v.str('contact', { max: 120, label: 'Yetkili kişi' }),
+    salutation: v.oneOf('salutation', ['otomatik', 'bey', 'hanim', 'hitapsiz'], { req: false, label: 'Hitap' }) || 'otomatik',
     phone: v.phone('phone', { label: 'Telefon' }),
     whatsapp: v.phone('whatsapp', { label: 'WhatsApp' }),
     email: v.email('email'),
@@ -98,7 +99,7 @@ async function musteriKaydet(db, m, id) {
 }
 
 const snapshotOf = c => ({
-  company: c.company, contact: c.contact, phone: c.phone, whatsapp: c.whatsapp, email: c.email,
+  company: c.company, contact: c.contact, salutation: c.salutation || 'otomatik', phone: c.phone, whatsapp: c.whatsapp, email: c.email,
   tax_no: c.tax_no, tax_office: c.tax_office, address: c.address, sector: c.sector,
 });
 

@@ -664,7 +664,6 @@ test('V1.1 sistem testi uçtan uca geçer ve geçici kayıtları temizler', asyn
   const info = ok(await yon.req('system.info'));
   assert.equal(info.ortam, 'test'); assert.equal(info.katalog.urun, 347);
 });
-}
 
 
 test('şema betiği tekrar çalıştırılabilir: yeni durum değerlerini (katalog dışı) taşıyan kayıtlar varken soğuk başlatma bozulmaz', async () => {
@@ -677,3 +676,19 @@ test('şema betiği tekrar çalıştırılabilir: yeni durum değerlerini (katal
     await c.query(_sema()); await c.query(_sema());
   } finally { await c.end(); }
 });
+
+test('müşteri hitabı: kaydedilir, geçersiz değer reddedilir, teklife (anlık kopya) taşınır; eski kayıtlar "otomatik"', async () => {
+  assert.equal((await yon.req('customer.save', { body: { company: 'Hitap Deneme', contact: 'Deniz Aksoy', salutation: 'bayan' } })).status, 400);
+  const c = ok(await yon.req('customer.save', { body: { company: 'Hitap Deneme', contact: 'Deniz Aksoy', salutation: 'hanim' } }));
+  assert.equal(c.salutation, 'hanim');
+  const c2 = ok(await yon.req('customer.save', { body: { company: 'Hitap Yok', contact: 'Yusuf' } }));
+  assert.equal(c2.salutation, 'otomatik', 'seçim gönderilmezse otomatik');
+  const q = ok(await yon.req('quote.save', { body: { customer_id: c.id, currency: 'TRY', quote_date: '2026-12-25', valid_until: '2026-12-31', vat_rate: '20', vat_mode: 'haric',
+    items: [{ product_code: 'BD-D01', qty: 1, unit_price: '2', stock_status: 'stokta' }] } }));
+  const t = ok(await yon.req('quote', { params: { id: q.id } }));
+  assert.equal(t.customer_snapshot.salutation, 'hanim');
+  assert.equal(t.items[0].stock_status, 'stokta'); assert.ok(t.items[0].stock_checked_at, 'stokta teyidi damgalanır');
+  ok(await yon.req('customer.save', { body: { id: c.id, company: 'Hitap Deneme', contact: 'Deniz Aksoy', salutation: 'hitapsiz' } }));
+  assert.equal(ok(await yon.req('customer', { params: { id: c.id } })).customer?.salutation ?? ok(await yon.req('customer', { params: { id: c.id } })).salutation, 'hitapsiz');
+});
+} // URL_

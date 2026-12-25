@@ -1,4 +1,5 @@
 // Teklif PDF'i (pdfmake, MIT) ve canlı önizleme (pdf.js, Apache-2.0) — tamamen tarayıcıda çalışır.
+import { hitapMetni } from './ortak/hitap.js';
 import { hesapla, fiyatsizKalemler, paraYaz, fiyatYaz, olcekli, PARA_AD, STOK_PDF } from './hesap.js';
 import { tarihYaz, gorselUrl } from './ui.js';
 
@@ -73,7 +74,11 @@ export async function teklifPdfTanimi(t, ayar) {
     if (ek) urun.push({ text: ek, fontSize: 6.8, color: MUT, margin: [0, 1.5, 0, 0] });
     if (it.note) urun.push({ text: it.note, fontSize: 6.8, color: '#A35D00', italics: true, margin: [0, 1.5, 0, 0] });
     const st = it.stock_status || 'teyit';
-    const stok = [STOK_PDF[st] || STOK_PDF.teyit, it.lead_time].filter(Boolean).join('\n');
+    // stokta olduğu teyit edilen ürün: "Stokta / Aynı gün kargo" (dar sütunda "Aynı gün kargo" bölünmesin diye "/" sonrası alt satır;
+    // ayrı bir sevkiyat notu varsa onun altında kalır)
+    const stok = st === 'stokta'
+      ? ['Stokta /\nAynı gün kargo', /^\s*aynı gün kargo\s*$/i.test(it.lead_time || '') ? null : it.lead_time].filter(Boolean).join('\n')
+      : [STOK_PDF[st] || STOK_PDF.teyit, it.lead_time].filter(Boolean).join('\n');
     const row = [
       { text: String(i + 1), alignment: 'center', color: MUT },
       gorseller[i] ? { image: gorseller[i], fit: [32, 32], alignment: 'center' } : { text: '—', alignment: 'center', color: '#BBB' },
@@ -144,7 +149,7 @@ export async function teklifPdfTanimi(t, ayar) {
     },
     { canvas: [{ type: 'rect', x: 0, y: 0, w: GEN, h: 2, color: RED }], margin: [0, 8, 0, 8] },
     { columns: [kutu('MÜŞTERİ', musteri), kutu('TEKLİF KOŞULLARI', kosul)], columnGap: 10 },
-    { text: `Sayın ${c.contact || 'yetkili'}, talebiniz doğrultusunda hazırladığımız fiyat teklifimizi bilgilerinize sunarız.`, fontSize: 8.5, color: '#3B3E45', margin: [0, 8, 0, 6] },
+    { text: `${hitapMetni(c.contact, c.salutation)} talebiniz doğrultusunda hazırladığımız fiyat teklifimizi bilgilerinize sunarız.`, fontSize: 8.5, color: '#3B3E45', margin: [0, 8, 0, 6] },
     {
       table: { headerRows: 1, dontBreakRows: true, widths, body: [bas, ...satirlar] },
       layout: {
@@ -238,7 +243,7 @@ export async function pdfSayfalariCiz(blob, kap) {
 // WhatsApp ve e-posta metinleri (gönderim kullanıcının elinde; otomatik gönderilmez)
 export function mesajMetinleri(t, ayar, { waFiyat = false, epostaFiyat = true } = {}) {
   const s = hesapla(t.items, t); const p = t.currency; const c = t.customer_snapshot || {};
-  const hitap = c.contact ? `Merhaba ${c.contact}` : 'Merhaba';
+  const hitap = hitapMetni(c.contact, c.salutation).replace(/,$/, ''); // metinler hitaptan sonra virgül ekler
   const tutar = t.vat_mode === 'dahil' ? `${paraYaz(s.toplam, p)} (KDV dahil)` : `${paraYaz(s.matrah, p)} + KDV (KDV dahil ${paraYaz(s.toplam, p)})`;
   const no = t.label || t.number;
   // WhatsApp taslağında fiyat varsayılan olarak yazılmaz; tutar PDF'te yer alır.

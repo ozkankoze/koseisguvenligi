@@ -389,6 +389,16 @@ export function TeklifSayfasi({ id }) {
   const upd = patch => { setForm(f => ({ ...f, ...patch })); setKirli(true); };
   const kalemDegis = (i, v) => { setForm(f => { const items = f.items.slice(); items[i] = v; return { ...f, items }; }); setKirli(true); };
   const kalemSil = i => { setForm(f => ({ ...f, items: f.items.filter((_, j) => j !== i) })); setKirli(true); };
+  // tüm kalemlerin stok durumunu tek seferde değiştir; teyit zamanı / kişisi kayıtta sunucuda damgalanır
+  const [topluStok, setTopluStok] = useState('');
+  const stokTopluUygula = () => {
+    if (!topluStok) return;
+    const n = form.items.filter(it => (it.stock_status || 'teyit') !== topluStok).length;
+    setForm(f => ({ ...f, items: f.items.map(it => (it.stock_status || 'teyit') === topluStok ? it : { ...it, stock_status: topluStok, stock_checked_at: null, stock_checked_by: null }) }));
+    if (n) setKirli(true);
+    toast(n ? `${n} kalemin stok durumu "${STOK_AD[topluStok]}" yapıldı. Kaydetmeyi unutmayın.` : 'Tüm kalemler zaten bu durumda.', n ? 'ok' : undefined);
+    setTopluStok('');
+  };
   const kalemEkle = (e, manuel) => {
     const k = manuel ? { ...manuel, catalog_code: null, category: null } : {
       product_code: e.code, catalog_code: e.item.code, product_name: e.item.name, image: e.img, category: e.item.cat,
@@ -517,6 +527,11 @@ export function TeklifSayfasi({ id }) {
 
         <div class="card">
           <div class="hd"><h2>Ürünler</h2><span class="badge">${form.items.length} kalem</span><span class="sp"></span>${!ro && form.items.length > 1 && html`<span class="small muted">Sıralamak için ⠿ tutamağını sürükleyin</span>`}</div>
+          ${!ro && form.items.length > 0 && html`<div class="bd" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:0" data-toplu-stok>
+            <span class="small muted">Tüm kalemlerin stok durumu:</span>
+            <select class="in" style="width:auto" aria-label="Toplu stok durumu" value=${topluStok} onChange=${e => setTopluStok(e.target.value)}>
+              <option value="">Seçin…</option>${STOK.map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>
+            <button type="button" class="btn" disabled=${!topluStok} onClick=${stokTopluUygula}>Tümüne uygula</button></div>`}
           <div class="items" ref=${listRef}>
             <div class="it head"><span></span><span>Görsel</span><span>Ürün</span><span class="r">Adet</span><span class="r">Birim fiyat</span><span class="r">İsk. %</span><span class="r">Tutar</span><span></span></div>
             ${form.items.map((it, i) => html`<${Kalem} key=${it._key} it=${it} i=${i} para=${p} ro=${ro} tutar=${sonuc.satirlar[i]?.tutar || 0} onChange=${kalemDegis} onRemove=${kalemSil} onEdit=${setDuzenle} />`)}
