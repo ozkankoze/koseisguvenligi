@@ -101,7 +101,7 @@
   },
   "crons": [
     {
-      "path": "/api/cron-yedek",
+      "path": "/api/cron-yedek/",
       "schedule": "15 0 * * *"
     }
   ]

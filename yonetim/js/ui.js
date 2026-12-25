@@ -14,7 +14,7 @@ export async function api(route, { method, body, params } = {}) {
   const qs = new URLSearchParams({ r: route, ...(params || {}) });
   for (const [k, v] of [...qs]) if (v === '' || v === 'undefined' || v === 'null') qs.delete(k);
   const m = method || (body ? 'POST' : 'GET');
-  const res = await fetch(`/api/admin?${qs}`, {
+  const res = await fetch(`/api/admin/?${qs}`, {
     method: m, credentials: 'same-origin',
     headers: m === 'GET' ? {} : { 'content-type': 'application/json', 'x-kose-yonetim': '1' },
     body: body ? JSON.stringify(body) : undefined,
@@ -202,6 +202,6 @@ export function Sayfa({ title, crumb, actions, children }) {
     <div class="page">${children}</div>`;
 }
 // Teklif kalemi görseli: teklife sabitlenmiş kopya varsa o, yoksa katalog yolu
-export const gorselUrl = it => it?.image_id ? `/api/admin?r=image&id=${it.image_id}` : (it?.image || '');
+export const gorselUrl = it => it?.image_id ? `/api/admin/?r=image&id=${it.image_id}` : (it?.image || '');
 
 export const hashQuery = () => new URLSearchParams(location.hash.split('?')[1] || '');

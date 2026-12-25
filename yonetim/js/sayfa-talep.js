@@ -200,7 +200,7 @@ export function TalepSayfasi({ id }) {
   };
   const lines = r.lines.filter(l => !filtre || (filtre === 'bekliyor' ? l.decision === 'bekliyor' : l.match_kind === filtre));
   return html`<${Sayfa} title=${r.title || r.filename || 'Talep'} crumb=${html`<a href="#/talepler">Talep analizi</a> · ${zamanYaz(r.created_at)}`}
-    actions=${html`${r.has_file && html`<a class="btn" href=${'/api/admin?r=request.file&id=' + r.id}>${I.indir} Orijinal dosya</a>`}
+    actions=${html`${r.has_file && html`<a class="btn" href=${'/api/admin/?r=request.file&id=' + r.id}>${I.indir} Orijinal dosya</a>`}
       ${r.quote_id && html`<a class="btn d" href=${'#/teklif/' + r.quote_id}>${I.teklif} Teklife git</a>`}`}>
     ${r.ocr && html`<div class="tag-ro">${I.uyari}<span>Bu liste taranmış belgeden <b>yerel OCR</b> ile okundu. Kodlar ve adetler yanlış okunmuş olabilir; her satırı asıl belgeyle karşılaştırıp tek tek onaylayın. Toplu onay kapalıdır.</span></div>`}
     <div class="split">

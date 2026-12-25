@@ -89,10 +89,10 @@ function Yedek() {
     ${data ? (data.rows.length ? html`<div class="tbl-wrap"><table class="tbl resp"><thead><tr><th>Tarih</th><th>Tür</th><th class="r">Boyut</th><th>İçerik</th><th></th></tr></thead><tbody>
       ${data.rows.map(b => html`<tr><td data-l="Tarih" class="small">${zamanYaz(b.created_at)}</td><td data-l="Tür">${TUR_AD[b.kind]}${b.user_name ? html`<div class="small muted">${b.user_name}</div>` : ''}</td>
         <td data-l="Boyut" class="r num small">${kb(b.size)}</td><td data-l="İçerik" class="small muted">${b.counts.customers ?? 0} müşteri · ${b.counts.quotes ?? 0} teklif</td>
-        <td class="r"><div class="btns" style="justify-content:flex-end"><a class="btn s" href=${'/api/admin?r=backup.export&id=' + b.id}>${I.indir} İndir</a>
+        <td class="r"><div class="btns" style="justify-content:flex-end"><a class="btn s" href=${'/api/admin/?r=backup.export&id=' + b.id}>${I.indir} İndir</a>
           <button class="btn s danger" disabled=${busy} onClick=${() => geriYukle({ snapshot_id: b.id }, `Yedek: ${zamanYaz(b.created_at)} · ${TUR_AD[b.kind]}`)}>Geri yükle</button></div></td></tr>`)}
       </tbody></table></div>` : html`<p class="small muted" style="margin:0">Henüz veritabanı yedeği yok.</p>`) : html`<div class="skel" style="height:40px"></div>`}
-    <div class="btns"><a class="btn" href="/api/admin?r=backup.export">${I.indir} Güncel yedeği indir (.json.gz)</a>
+    <div class="btns"><a class="btn" href="/api/admin/?r=backup.export">${I.indir} Güncel yedeği indir (.json.gz)</a>
       <button class="btn danger" disabled=${busy} onClick=${() => inp.current.click()}>Dosyadan geri yükle…</button>
       <input ref=${inp} type="file" accept=".gz,.json,application/gzip,application/json" hidden onChange=${e => { dosyadan(e.target.files[0]); e.target.value = ''; }} /></div>
   </div></div>`;
@@ -103,11 +103,11 @@ async function tarayiciKontrolleri() {
   const out = [];
   const k = (ad, ok, ayrinti = '') => out.push({ ad, ok: !!ok, ayrinti });
   k('Oturum çerezi JavaScript ile okunamaz (HttpOnly)', !document.cookie.includes('kose_yonetim'));
-  const anon = await fetch('/api/admin?r=customers', { credentials: 'omit' });
+  const anon = await fetch('/api/admin/?r=customers', { credentials: 'omit' });
   k('Çerezsiz istek gerçek sunucuda 401', anon.status === 401, `durum ${anon.status}`);
-  const csrf = await fetch('/api/admin?r=customer.save', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{"company":"x"}' });
+  const csrf = await fetch('/api/admin/?r=customer.save', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{"company":"x"}' });
   k('CSRF başlığı olmayan yazma isteği gerçek sunucuda 403', csrf.status === 403, `durum ${csrf.status}`);
-  const me = await fetch('/api/admin?r=auth.me', { credentials: 'same-origin' });
+  const me = await fetch('/api/admin/?r=auth.me', { credentials: 'same-origin' });
   k('API yanıtı önbelleğe alınmaz (no-store)', (me.headers.get('cache-control') || '').includes('no-store'));
   k('API yanıtı arama motorlarına kapalı (noindex)', (me.headers.get('x-robots-tag') || '').includes('noindex'));
   k('Bağlantı HTTPS', location.protocol === 'https:' || location.hostname === 'localhost', location.protocol);
