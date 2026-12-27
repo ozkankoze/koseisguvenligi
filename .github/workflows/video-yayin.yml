@@ -1,0 +1,46 @@
+name: Video yayını
+# Yönetim panelindeki "Yayınla" ve "Yayından kaldır" bu iş akışını başlatır; elle de çalıştırılabilir.
+# Panelde yayındaki kayıtları alır, sayfaları üretir, denetler ve main dalına yazar. Vercel ardından siteyi kendisi dağıtır.
+on:
+  workflow_dispatch:
+    inputs:
+      toplu_kaldir:
+        description: "Videoların yarısından fazlası kaldırılıyorsa onayla"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: video-yayin
+  cancel-in-progress: false
+jobs:
+  yayin:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TOPLU: ${{ inputs.toplu_kaldir && '--toplu-kaldir' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Üret, denetle, yaz
+        run: |
+          git config user.name "Kose Video Merkezi"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp sitemap.xml /tmp/eski-sitemap.xml
+          for deneme in 1 2 3; do
+            python3 tools/video.py cek https://www.koseisguvenligi.com $TOPLU
+            python3 tools/video.py uret
+            node --test test/video.test.js test/gizli-tarama.test.js
+            git add -A
+            if git diff --cached --quiet; then echo "Değişiklik yok."; exit 0; fi
+            # beklenen yerlerin dışında değişiklik varsa dur
+            if git diff --cached --name-only | grep -vE '\.html$|^(videolar|video|content/video/kayitlar)/|^(sitemap\.xml|llms\.txt)$'; then echo "Beklenmeyen dosya değişikliği"; exit 1; fi
+            git commit -q -m "Video Merkezi: panelden yayın güncellemesi"
+            if git push origin HEAD:main; then exit 0; fi
+            echo "main bu sırada değişti; güncel hâliyle yeniden üretiliyor ($deneme)"
+            git fetch -q origin main && git reset -q --hard origin/main
+          done
+          exit 1
+      - name: IndexNow bildir
+        continue-on-error: true
+        run: python3 tools/indexnow.py /tmp/eski-sitemap.xml sitemap.xml

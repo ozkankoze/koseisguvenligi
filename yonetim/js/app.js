@@ -6,6 +6,7 @@ import { Talepler, TalepSayfasi } from './sayfa-talep.js';
 import { Ayarlar, Gecmis } from './sayfa-ayar.js';
 import { UrunBilgi, UrunBilgiSayfasi } from './sayfa-urunbilgi.js';
 import { Ogrenilenler } from './sayfa-ogrenilen.js';
+import { Videolar, VideoSayfasi } from './sayfa-video.js';
 
 function Giris({ onLogin }) {
   const [f, set] = useState({ email: '', password: '' });
@@ -69,6 +70,7 @@ const MENU = [
   ['/talepler', 'Talep analizi', I.talep],
   ['/urun-bilgi', 'Ürün bilgisi', I.kalkan],
   ['/ogrenilen', 'Öğrenilenler', I.revize],
+  ['/videolar', 'Video Yönetimi', I.video, 'yonetici'],
   ['/gecmis', 'İşlem geçmişi', I.gecmis],
   ['/ayarlar', 'Ayarlar', I.ayar],
 ];
@@ -93,15 +95,17 @@ function Uygulama({ user, onLogout }) {
   else if (a === 'urun-bilgi' && b) page = html`<${UrunBilgiSayfasi} key=${b} kod=${decodeURIComponent(b)} user=${user} />`;
   else if (a === 'urun-bilgi') page = html`<${UrunBilgi} />`;
   else if (a === 'ogrenilen') page = html`<${Ogrenilenler} user=${user} />`;
+  else if (a === 'videolar' && user.role === 'yonetici') page = html`<${Videolar} />`;
+  else if (a === 'video' && b && user.role === 'yonetici') page = html`<${VideoSayfasi} key=${route} id=${b} />`;
   else if (a === 'gecmis') page = html`<${Gecmis} />`;
   else if (a === 'ayarlar') page = html`<${Ayarlar} user=${user} />`;
   else page = html`<${Pano} />`;
-  const aktif = '/' + (a === 'teklif' ? 'teklifler' : a === 'musteri' ? 'musteriler' : a === 'talep' ? 'talepler' : a || 'pano');
+  const aktif = '/' + (a === 'teklif' ? 'teklifler' : a === 'musteri' ? 'musteriler' : a === 'talep' ? 'talepler' : a === 'video' ? 'videolar' : a || 'pano');
   return html`<div class="app">
     ${navOpen && html`<div class="navscrim" onClick=${() => setNav(false)}></div>`}
     <aside class=${'side' + (navOpen ? ' open' : '')} aria-label="Ana menü">
       <div class="brand"><img src="/img/kose-is-guvenligi-beyaz.svg" alt="Köse İş Güvenliği" /></div>
-      <nav class="nav">${MENU.map(([p, l, ic]) => html`<a href=${'#' + p} class=${aktif === p ? 'on' : ''} aria-current=${aktif === p ? 'page' : null}>${ic}<span>${l}</span>${p === '/talepler' && yeniWeb > 0 && html`<span class="cnt" title="Okunmamış web sitesi talebi">${yeniWeb}</span>`}</a>`)}</nav>
+      <nav class="nav">${MENU.filter(m => !m[3] || m[3] === user.role).map(([p, l, ic]) => html`<a href=${'#' + p} class=${aktif === p ? 'on' : ''} aria-current=${aktif === p ? 'page' : null}>${ic}<span>${l}</span>${p === '/talepler' && yeniWeb > 0 && html`<span class="cnt" title="Okunmamış web sitesi talebi">${yeniWeb}</span>`}</a>`)}</nav>
       <div class="grow"></div>
       <a class="btn d" href="#/teklif/yeni" style="margin:0 6px 14px;background:var(--red);border-color:var(--red)">${I.arti} Yeni teklif</a>
       <div class="me"><b>${user.name}</b><small>${user.email} · ${user.role === 'yonetici' ? 'Yönetici' : 'Satış'}</small>

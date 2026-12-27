@@ -6,6 +6,7 @@ import { denemeBildirimi } from './bildirim.js';
 import { yedekVerisi, sikistir, ac, anlikYedek, geriYukle, refCoz, PARCA, YUKLEME_PARCA } from './yedek.js';
 import nodeCrypto from 'node:crypto';
 import { veritabaniOrtami } from './db.js';
+import { videoRotalari } from './video.js';
 import { gorselKaydet, katalogGorseli, katalogYoluGecerli, mimeBul } from './gorsel.js';
 import { hesapla, DURUMLAR, ACIK_DURUMLAR, PARA_BIRIMLERI, STOK_KODLARI, STOK_TEYITLI } from '../../yonetim/js/hesap.js';
 
@@ -280,6 +281,9 @@ async function olay(db, ctx, quoteId, kind, from, to, note) {
 
 // ---------- rotalar ----------
 export const ROUTES = {
+  // Video Yönetimi (yalnızca yönetici)
+  ...videoRotalari({ audit, yoneticiMi }),
+
   // Oturum
   'POST auth.login': { public: true, fn: async ctx => {
     const v = new V(ctx.body); const email = v.str('email', { req: true, max: 160, label: 'E-posta' }); const pw = v.str('password', { req: true, max: 200, label: 'Şifre' }); v.done();
@@ -1021,7 +1025,7 @@ export const ROUTES = {
     });
   } },
   'GET audit': { fn: async ctx => {
-    const v = new V(ctx.query); const page = v.int('page', { min: 1, max: 100000 }) || 1; const ent = v.oneOf('entity', ['musteri', 'teklif', 'talep', 'kullanici', 'ayar', 'yedek'], { req: false }); v.done();
+    const v = new V(ctx.query); const page = v.int('page', { min: 1, max: 100000 }) || 1; const ent = v.oneOf('entity', ['musteri', 'teklif', 'talep', 'kullanici', 'video', 'ayar', 'yedek'], { req: false }); v.done();
     const p = []; let w = 'TRUE';
     if (ent) { p.push(ent); w = `entity=$1`; }
     const rows = await all(`SELECT * FROM audit_log WHERE ${w} ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`, p);

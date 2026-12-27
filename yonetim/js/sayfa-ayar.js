@@ -240,7 +240,7 @@ export function Gecmis() {
   const { data, error, reload } = useApi('audit', { entity: ent, page });
   const link = r => !r.entity_id ? null : r.entity === 'teklif' ? `#/teklif/${r.entity_id}` : r.entity === 'musteri' ? `#/musteri/${r.entity_id}` : r.entity === 'talep' ? `#/talep/${r.entity_id}` : null;
   return html`<${Sayfa} title="İşlem geçmişi" crumb="Tüm kullanıcı işlemleri kayıt altındadır">
-    <div class="chips mb">${[['', 'Tümü'], ['teklif', 'Teklifler'], ['musteri', 'Müşteriler'], ['talep', 'Talepler'], ['kullanici', 'Kullanıcı / giriş'], ['ayar', 'Ayarlar'], ['yedek', 'Yedek']].map(([k, l]) => html`<button class=${'chip' + (ent === k ? ' on' : '')} onClick=${() => { setEnt(k); setPage(1); }}>${l}</button>`)}</div>
+    <div class="chips mb">${[['', 'Tümü'], ['teklif', 'Teklifler'], ['musteri', 'Müşteriler'], ['talep', 'Talepler'], ['kullanici', 'Kullanıcı / giriş'], ['video', 'Videolar'], ['ayar', 'Ayarlar'], ['yedek', 'Yedek']].map(([k, l]) => html`<button class=${'chip' + (ent === k ? ' on' : '')} onClick=${() => { setEnt(k); setPage(1); }}>${l}</button>`)}</div>
     ${error ? html`<${Hata} e=${error} retry=${reload} />` : !data ? html`<${Yukleniyor} />` : html`<div class="card">${data.rows.length ? html`<div class="tbl-wrap"><table class="tbl resp">
       <thead><tr><th>Zaman</th><th>Kullanıcı</th><th>İşlem</th><th>Ayrıntı</th><th>IP</th></tr></thead>
       <tbody>${data.rows.map(r => html`<tr><td data-l="Zaman" class="small">${zamanYaz(r.at)}</td><td data-l="Kullanıcı">${r.user_name || '—'}</td>
