@@ -96,3 +96,40 @@ Bir MP4 video (1080p + 720p) yaklaşık 8 MB yer tutar. Yüzlerce video depoya k
 | Vercel Blob | Alternatif | Ücretsiz planda 1 GB; Pro'da Frankfurt 0,025 $/GB-ay + aktarım |
 
 Depoda video başına yalnızca kapaklar durur (yaklaşık 70 KB; 500 video ≈ 35 MB). Kaynak değişince sayfa adresi değişmez.
+
+## Yönetim panelinden video (V2)
+
+Panel → **Video Yönetimi** (yalnızca yönetici). Aynı kurallar geçerlidir; bu bilgisayara veya komut satırına gerek yoktur.
+
+1. **Yeni video** → YouTube bağlantısı ekleyin ya da MP4 yükleyin; ürün kodu, kapak, metin ve SEO alanlarını doldurup kaydedin.
+2. Uzman videoyu ve metni onayladıktan sonra **Uzman onayını kaydet**. Video veya teknik metin değişirse onay düşer.
+3. **Yayınla.** GitHub'daki "Video yayını" iş akışı yayındaki kayıtları `/api/videolar/` adresinden alır, sayfaları `video.py cek` ve `uret` ile üretir, testleri çalıştırır ve `main` dalına yazar. Vercel siteyi dağıtır.
+
+Yayındaki videoda yapılan değişiklik, yeniden onaylanıp yayınlanana kadar sitede görünmez. `taslaklar/` altındaki bir V1 kaydı, yeni video ekranındaki "Kayıt dosyası al" ile panele aktarılabilir.
+
+Panelden yayınlanan kayıtların `id` alanı `panel-` ile başlar; `kayitlar/` altındaki bu dosyaları elle düzenlemeyin.
+
+### Kurulum (canlıya alındıktan sonra, Vercel → Settings → Environment Variables, yalnızca Production)
+
+| Değişken | Ne için |
+|---|---|
+| `VIDEO_GITHUB_TOKEN` | Otomatik site güncellemesi. GitHub'da yalnızca bu depo için, yalnızca **Actions: Read and write** izinli, süreli "fine-grained" anahtar. Yoksa iş akışı GitHub → Actions → "Video yayını" → Run workflow ile elle çalıştırılır. |
+| `VIDEO_S3_ENDPOINT`, `VIDEO_S3_KEY`, `VIDEO_S3_SECRET` | MP4 yükleme (isteğe bağlı). Cloudflare R2 adresi ve yalnızca aşağıdaki iki kovaya yetkili anahtar. |
+| `VIDEO_S3_TASLAK`, `VIDEO_S3_YAYIN` | Kova adları. Taslak kovası **kapalı** olmalı; yalnızca yayın kovası herkese açılır. |
+| `VIDEO_S3_ADRES` | Yayın kovasının açık adresi, ör. `https://video.koseisguvenligi.com` |
+
+Taslak kovasının CORS ayarı (yayın kovasında yalnızca `GET` yeterlidir):
+
+```json
+[{"AllowedOrigins":["https://www.koseisguvenligi.com"],"AllowedMethods":["GET","PUT"],"AllowedHeaders":["authorization","content-type","range","x-amz-content-sha256","x-amz-date"],"MaxAgeSeconds":3600}]
+```
+
+Değişkenler tanımlı değilken panel YouTube videolarıyla çalışır, MP4 yükleme kapalı kalır. Önizleme dağıtımları canlı siteyi hiçbir koşulda güncelleyemez.
+
+### Testler
+
+```bash
+TEST_DATABASE_URL=postgres://... node --test test/video-panel.test.js
+```
+
+Tarayıcı testi: `test/video_panel_e2e.py` (komutlar dosyanın başında). Test veritabanı sıfırlanır; canlı adres kullanmayın.

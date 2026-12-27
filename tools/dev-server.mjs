@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import handler from '../api/admin.js';
 import talep from '../api/teklif-talebi.js';
+import videolar from '../api/videolar.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = +process.argv[2] || 8787;
@@ -17,6 +18,7 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname === '/api/admin' || u.pathname === '/api/admin/') return handler(req, res);
   if (u.pathname === '/api/teklif-talebi' || u.pathname === '/api/teklif-talebi/') return talep(req, res);
+  if (u.pathname === '/api/videolar' || u.pathname === '/api/videolar/') return videolar(req, res);
   let p = decodeURIComponent(u.pathname);
   if (p.includes('..') || p.startsWith('/api/') || p.startsWith('/node_modules/')) { res.statusCode = 404; return res.end(); }
   let f = path.join(ROOT, p);

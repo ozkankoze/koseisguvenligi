@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import { one, all, tx, veritabaniOrtami } from './db.js';
 import { HttpError } from './valid.js';
 
-export const TABLOLAR = ['settings', 'counters', 'customers', 'contact_log', 'images', 'quotes', 'quote_items', 'quote_events', 'requests', 'request_lines', 'kb_overrides', 'kb_state', 'kb_changes', 'learned_matches', 'documents', 'request_files', 'audit_log'];
+export const TABLOLAR = ['settings', 'counters', 'customers', 'contact_log', 'images', 'quotes', 'quote_items', 'quote_events', 'requests', 'request_lines', 'kb_overrides', 'kb_state', 'kb_changes', 'learned_matches', 'documents', 'request_files', 'videos', 'video_kapak', 'audit_log'];
+const SONRADAN = ['videos', 'video_kapak'];   // bu tabloları içermeyen eski bir yedek geri yüklenirse mevcut videolar korunur
 const SAKLA = { otomatik: 14, elle: 10, geri_yukleme_oncesi: 5 };
 const MAKS_ACIK = 480 * 1024 * 1024;   // açılmış JSON üst sınırı (V8 metin sınırının altında)
 const BLOB_ESIK = 32 * 1024;             // veritabanı içi yedekte bundan büyük ikili alanlar tek kopya (backup_blobs) saklanır
@@ -82,11 +83,12 @@ export async function geriYukle(d, { capraz = false } = {}) {
   }
   const users = new Set((await all('SELECT id FROM users')).map(u => u.id));
   return tx(async db => {
-    const sil = [...TABLOLAR].reverse().filter(t => t !== 'audit_log');
+    const dokunma = t => t === 'audit_log' || (SONRADAN.includes(t) && !Array.isArray(d.tables[t]));
+    const sil = [...TABLOLAR].reverse().filter(t => !dokunma(t));
     await db.q(`TRUNCATE ${sil.join(', ')} RESTART IDENTITY CASCADE`);
     const out = {};
     for (const t of TABLOLAR) {
-      if (t === 'audit_log') continue;
+      if (dokunma(t)) continue;
       const rows = Array.isArray(d.tables[t]) ? d.tables[t] : [];
       const cols = await db.all(`SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1 ORDER BY ordinal_position`, [t]);
       for (const r of rows) {

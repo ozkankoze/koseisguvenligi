@@ -7,13 +7,14 @@
   python3 tools/video.py onizleme [--cikti test-out/onizleme]                 taslaklar DAHİL ayrı bir önizleme kopyası
   python3 tools/video.py onayla <slug> --onaylayan "Ad Soyad, unvan"          teknik onayı kaydeder, temiz kaydı kayitlar/ altına yazar
   python3 tools/video.py yayindan-kaldir <slug>                               yayındaki kaydı siler, taslak kalır
+  python3 tools/video.py cek [adres]                                          yönetim panelinde yayınlanan kayıtları ve kapakları alır
   python3 tools/video.py uret                                                 yalnızca YAYINDA olanları siteye işler
 
 Kural: durum "yayinda" olsa bile teknik onayı eksik, onay bekleyen maddesi olan ya da onaydan sonra
 video değişmiş bir kayıt varsa üretim hata verip durur; hiçbir dosya yazılmaz.
 Depo herkese açıktır: taslaklar, onay notları ve uzman adları content/video/taslaklar/ altında kalır (git'e girmez).
 """
-import argparse, datetime, glob, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, datetime, glob, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, urllib.parse, urllib.request
 from urllib.parse import quote
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -428,9 +429,9 @@ def detay(kok, v, videolar, kat, bas, son, bicim):
     if v.get('sss'):
         graf.append({'@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': duz(a)}} for q, a in v['sss']]})
     ek = '<meta property="og:image:width" content="1280">\n<meta property="og:image:height" content="720">\n'
-    if v['kaynak']['tur'] == 'dosya':
-        ek += f'<meta property="og:video" content="{SITE}{m_url(v, "video")}">\n<meta property="og:video:type" content="video/mp4">\n<meta property="og:video:width" content="{m["genislik"]}">\n<meta property="og:video:height" content="{m["yukseklik"]}">\n'
-        ek += f'<link rel="preload" as="image" href="{m_url(v, "kapak")}" fetchpriority="high">\n'
+    if v['kaynak']['tur'] != 'youtube':
+        ek += f'<meta property="og:video" content="{E(v["kaynak"]["url"]) if v["kaynak"]["tur"] == "url" else SITE + m_url(v, "video")}">\n<meta property="og:video:type" content="video/mp4">\n<meta property="og:video:width" content="{m["genislik"]}">\n<meta property="og:video:height" content="{m["yukseklik"]}">\n'
+    ek += f'<link rel="preload" as="image" href="{m_url(v, "kapak")}" fetchpriority="high">\n'
     b = bas_hazirla(kok, bas, f'{v["seo_baslik"]} | {BRAND}', v['seo_aciklama'], yol, m_url(v, 'kapak_paylasim'), 'video.other', {'@context': 'https://schema.org', '@graph': graf}, ek, taslak)
     return b + '<main id="icerik">\n' + govde + '\n</main>' + son.replace('</body>', bicim + '\n</body>', 1)
 
@@ -552,6 +553,8 @@ def isle(kok, videolar, kat):
         bas, son = (re.sub(r'/assets/site\.css\?v=[0-9a-f]{8}', '/assets/site.css?v=' + css, x) for x in (menu_ekle(bas, True), menu_ekle(son)))
         for v in videolar:
             yeni[os.path.join(kok, 'videolar', v['slug'], 'index.html')] = detay(kok, v, videolar, kat, bas, son, bicim)
+        # panel, sitede hangi sürümün yayında olduğunu bu dosyadan anlar
+        yeni[os.path.join(kok, 'videolar/surum.json')] = json.dumps({v['slug']: v['panel_ozet'] for v in videolar if v.get('panel_ozet')}, sort_keys=True) + '\n'
         yeni[os.path.join(kok, 'videolar/index.html')] = merkez(kok, videolar, bas, son, bicim)
     # buraya kadar hata çıkmadıysa yaz
     for f, h in yeni.items():
@@ -642,6 +645,61 @@ def k_onayla(a):
     print(f'{a.slug}: onay kaydedildi. Siteye işlemek için: python3 tools/video.py uret')
 
 
+def indir(adres, sinir):
+    with urllib.request.urlopen(urllib.request.Request(adres, headers={'User-Agent': 'koseisguvenligi-video'}), timeout=60) as r:
+        b = r.read(sinir + 1)
+    if len(b) > sinir:
+        raise Hata(f'beklenenden büyük yanıt: {adres}')
+    return b
+
+
+def k_cek(a):
+    """Panelde yayınlanan kayıtları kayitlar/ altına yazar. Elle eklenen (paneldışı) kayıtlara dokunmaz; hata olursa hiçbir dosya değişmez."""
+    kok = a.adres.rstrip('/') + '/api/videolar/'
+    try:
+        c = json.loads(indir(kok, 20_000_000))
+    except (OSError, ValueError) as e:
+        raise Hata(f'panel kayıtları okunamadı: {e}')
+    if c.get('bicim') != 1 or not isinstance(c.get('videolar'), list):
+        raise Hata('panel yanıtının biçimi beklenenden farklı')
+    simdiki = {os.path.basename(f)[:-5]: json.loads(oku(f)) for f in glob.glob(os.path.join(KAYIT, '*.json'))}
+    paneldeki = {s for s, v in simdiki.items() if str(v.get('id', '')).startswith('panel-')}
+    gelen, dosyalar = {}, []
+    for v in c['videolar']:
+        s = str(v.get('slug'))
+        if not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', s) or not re.fullmatch(r'panel-\d+', str(v.get('id'))):
+            raise Hata(f'geçersiz kayıt: {s[:80]}')
+        if s in simdiki and s not in paneldeki:
+            raise Hata(f'{s}: bu adres panel dışında eklenmiş bir videoya ait')
+        gelen[s] = v
+        for k in ('kapak', 'kapak_kucuk', 'kapak_paylasim'):
+            ad = str(v['medya'].get(k))
+            m = re.fullmatch(r'[a-z0-9-]+\.([0-9a-f]{8})\.(webp|jpg)', ad)
+            if not m:
+                raise Hata(f'{s}: geçersiz kapak adı')
+            if medya_yolu(v, ad):
+                continue
+            try:
+                b = indir(f'{kok}?{urllib.parse.urlencode({"slug": s, "ad": ad})}', 1_000_000)
+            except OSError as e:
+                raise Hata(f'{s}: kapak indirilemedi: {e}')
+            if hashlib.sha256(b).hexdigest()[:8] != m.group(1):
+                raise Hata(f'{s}: kapak dosyası bozuk: {ad}')
+            dosyalar.append((os.path.join(MEDYA, s, ad), b))
+    giden = paneldeki - set(gelen)
+    if len(giden) > 2 and len(giden) * 2 > len(paneldeki) and not a.toplu_kaldir:
+        raise Hata(f'{len(paneldeki)} videodan {len(giden)} tanesi kaldırılacak; beklenmedik görünüyor. Doğruysa --toplu-kaldir ile çalıştırın.')
+    for f, b in dosyalar:
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, 'wb') as d:
+            d.write(b)
+    for s, v in gelen.items():
+        yaz(os.path.join(KAYIT, s + '.json'), json.dumps(v, ensure_ascii=False, indent=2) + '\n')
+    for s in giden:
+        os.remove(os.path.join(KAYIT, s + '.json'))
+    print(f'panelden {len(gelen)} yayındaki video alındı, {len(giden)} kaldırıldı')
+
+
 def k_kaldir(a):
     f, t = os.path.join(KAYIT, a.slug + '.json'), os.path.join(TASLAK, a.slug + '.json')
     if not os.path.isfile(f):
@@ -712,6 +770,7 @@ def main():
     s.add_parser('uret').set_defaults(f=k_uret)
     x = s.add_parser('onizleme'); x.add_argument('--cikti', default=os.path.join(KOK, 'test-out/onizleme')); x.set_defaults(f=k_onizleme)
     x = s.add_parser('onayla'); x.add_argument('slug'); x.add_argument('--onaylayan', required=True); x.set_defaults(f=k_onayla)
+    x = s.add_parser('cek'); x.add_argument('adres', nargs='?', default=SITE); x.add_argument('--toplu-kaldir', action='store_true'); x.set_defaults(f=k_cek)
     x = s.add_parser('yayindan-kaldir'); x.add_argument('slug'); x.set_defaults(f=k_kaldir)
     x = s.add_parser('hazirla'); x.add_argument('video'); x.add_argument('--slug', required=True); x.add_argument('--kapak-sn', type=float, default=1.0); x.add_argument('--mobil-kbps', type=int, default=850); x.set_defaults(f=k_hazirla)
     a = p.parse_args()

@@ -12,6 +12,8 @@ Adres: `/yonetim/`. Panel arama motorlarına kapalıdır (`noindex`, `robots.txt
 | `yonetim/js/ocr.js`, `yonetim/vendor/ocr/` | Taranmış PDF / fotoğraf için yerel OCR (Tesseract.js, Apache-2.0). Tamamen tarayıcıda çalışır; harici servis yoktur. |
 | `api/_lib/katalog-uret.js` | Katalog senkronu: ürün kataloğu her dağıtımda yayındaki `urun/*/index.html` sayfalarından okunur. Yeni ürün veya varyant sayfası eklenip yayınlandığında panel kendiliğinden günceller; ek komut gerekmez. `npm run katalog:kontrol` yalnızca kontrol içindir. |
 | `api/admin.js` | Panel API'si: `/api/admin?r=<rota>`. |
+| `yonetim/js/sayfa-video.js`, `api/_lib/video.js` | Video Yönetimi (yalnızca yönetici). Kurulum ve ortam değişkenleri: `content/video/README.md`. |
+| `api/videolar.js` | Herkese açık, salt okunur: yalnızca yayındaki video kayıtları. Site üreticisi okur. |
 | `api/cron-yedek.js` | Günlük otomatik yedek (Vercel Cron, yalnızca üretim). |
 | `api/_lib/` | Veritabanı şeması, oturum/yetki, doğrulama, rotalar, eşleştirme, görsel sabitleme, yedekleme ve dosya okuyucular. |
 | `test/` | Birim, API, tarayıcı (Hisar Makina kabul testi), PDF sayfalama, gizli bilgi taraması ve site regresyon testleri. |

@@ -61,7 +61,7 @@ export async function tx(fn) {
   }
 }
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value jsonb NOT NULL);
 
@@ -377,6 +377,35 @@ CREATE TABLE IF NOT EXISTS backup_blobs (sha256 text PRIMARY KEY, data bytea NOT
 -- parçalı yedek indirme / yükleme (Vercel istek-yanıt sınırı 4,5 MB); 1 saat sonra silinir
 CREATE TABLE IF NOT EXISTS backup_transfers (token text PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('indirme','yukleme')), user_id int, name text, size bigint, sha256 text, data bytea, created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS backup_upload_parts (token text NOT NULL REFERENCES backup_transfers(token) ON DELETE CASCADE, i int NOT NULL, data bytea NOT NULL, PRIMARY KEY (token, i));
+
+-- V9: Video Yönetimi. Yalnızca yeni iki tablo; mevcut tablolar değişmez. Video dosyaları burada tutulmaz (yalnızca küçük kapaklar).
+CREATE TABLE IF NOT EXISTS videos (
+  id serial PRIMARY KEY,
+  slug text NOT NULL UNIQUE,
+  durum text NOT NULL DEFAULT 'taslak' CHECK (durum IN ('taslak','yayinda')),
+  surum int NOT NULL DEFAULT 1,
+  data jsonb NOT NULL,
+  onay jsonb,
+  yayin jsonb,
+  yayin_ozet text,
+  yayin_surum int,
+  ilk_yayin date,
+  yayinlandi timestamptz,
+  eski_dosyalar jsonb NOT NULL DEFAULT '[]',
+  created_by int,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS video_kapak (
+  id serial PRIMARY KEY,
+  video_id int NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  ad text NOT NULL,
+  mime text NOT NULL,
+  data bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (video_id, ad)
+);
 `;
 
 // Test / üretim ayrımı: veritabanı ilk kullanıldığı ortamla etiketlenir. Önizleme (test) dağıtımı üretim
