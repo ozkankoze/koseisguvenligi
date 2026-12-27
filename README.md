@@ -6,6 +6,7 @@ Kilitleme etiketleme (EKED / LOTO) ekipmanları sitesi. Statik HTML; derleme ad�
 - `<kategori>/` – 10 kategori sayfası
 - `urun/<kod>/` – 185 ürün sayfası
 - `rehber/` – EKED / LOTO rehber yazıları
+- `videolar/`, `video/` – Video Merkezi sayfaları ve medya; `tools/video.py` üretir, ekleme talimatı `content/video/README.md`
 - `assets/` – iç sayfaların ortak CSS ve JS dosyaları
 - `urunler/` – ürün fotoğrafları (WebP)
 - `sitemap.xml`, `robots.txt`, `404.html`

@@ -105,7 +105,7 @@ def set_head(head, title, desc, url, img, og_type, ld):
     return head
 
 
-ORG = {"@type": "Organization", "@id": SITE + "/#org", "name": BRAND, "url": SITE + "/", "logo": SITE + "/img/kose-is-guvenligi.png"}
+ORG = {"@type": "Organization", "@id": SITE + "/#org", "name": BRAND, "url": SITE + "/", "logo": SITE + "/img/kose-is-guvenligi.png", "sameAs": ["https://www.youtube.com/@koseisguvenligi"]}
 
 
 def crumbs(items):

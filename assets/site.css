@@ -471,3 +471,14 @@ legend{font-weight:600;font-size:17px;margin-bottom:10px;padding:0}
 .doc .dr{border:2px solid #c8101c;color:#c8101c;text-align:center;font-weight:800;letter-spacing:.04em;padding:6px;margin-top:10px;font-size:13px}
 @page{size:A4;margin:12mm}
 @media print{body *{visibility:hidden!important}#doc,#doc *{visibility:visible!important}#doc{position:absolute;left:0;top:0;width:100%;border:0;box-shadow:none;padding:0}}
+
+/* Üst menüde Video Merkezi bağlantısı varken masaüstü sığdırma (bağlantı yoksa etkisizdir; tools/video.py ekler) */
+@media(min-width:1101px){
+header.site:has(#mainnav>a[href="/videolar/"]) :is(#mainnav>a,.ddb){font-size:14px;padding-inline:7px}
+header.site:has(#mainnav>a[href="/videolar/"]) .hsearch{width:138px}
+}
+@media(min-width:1101px) and (max-width:1340px){.hv2 header.site:has(#mainnav>a[href="/videolar/"]) .hcta{display:none}.hv2 header.site:has(#mainnav>a[href="/videolar/"]) .cartbtn{margin-left:auto}}
+@media(min-width:1101px) and (max-width:1230px){
+header.site:has(#mainnav>a[href="/videolar/"]) :is(#mainnav>a,.ddb){padding-inline:6px}
+header.site:has(#mainnav>a[href="/videolar/"]) .cartbtn .t{display:none}
+}

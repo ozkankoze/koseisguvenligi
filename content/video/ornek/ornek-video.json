@@ -1,0 +1,84 @@
+{
+  "id": "ornek-video",
+  "durum": "taslak",
+  "baslik": "Örnek Kayıt: Ürün Videosu Başlığı",
+  "slug": "ornek-video",
+  "model": "BD-G01",
+  "seo_baslik": "Örnek Kayıt: Ürün Videosu SEO Başlığı",
+  "seo_aciklama": "Bu bir örnek kayıttır ve sitede yayımlanmaz. Yeni bir video kaydı hazırlarken alanların nasıl doldurulacağını göstermek için kullanılır.",
+  "ozet": "Örnek kayıt özeti. Videoda ne gösterildiğini iki üç cümleyle anlatın.",
+  "kart_metni": "Kartta görünen kısa metin.",
+  "kategori": "emniyet-asma-kilitleri",
+  "urunler": [
+    "BD-G01-RED"
+  ],
+  "renk_varyantlari": true,
+  "ilgili_urunler": [
+    "BD-G11-RED"
+  ],
+  "kaynak": {
+    "tur": "dosya"
+  },
+  "youtube": null,
+  "medya": {
+    "ozgun_ad": "ornek.mp4",
+    "ozgun_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "sure": 29.17,
+    "genislik": 1920,
+    "yukseklik": 1080,
+    "ses": false,
+    "kapak_saniye": 1.0,
+    "video": "1080.00000000.mp4",
+    "video_mobil": "720.00000000.mp4",
+    "kapak": "kapak-1280.00000000.webp",
+    "kapak_kucuk": "kapak-640.00000000.webp",
+    "kapak_paylasim": "kapak-paylasim.00000000.jpg"
+  },
+  "dil": "tr",
+  "yayin_tarihi": null,
+  "temsili_animasyon": true,
+  "ana_sayfada": true,
+  "anlatim": [
+    "Videonun yazılı anlatımı, birinci paragraf.",
+    "İkinci paragraf. <a href=\"/rehber/\">Site içi bağlantı</a> eklenebilir."
+  ],
+  "adimlar": [
+    {
+      "sn": 4,
+      "bitis": 8,
+      "baslik": "Birinci adım",
+      "metin": "Adımın açıklaması."
+    },
+    {
+      "sn": 8,
+      "bitis": 14.5,
+      "baslik": "İkinci adım",
+      "metin": "Adımın açıklaması."
+    },
+    {
+      "sn": 14.5,
+      "bitis": 20,
+      "baslik": "Üçüncü adım",
+      "metin": "Adımın açıklaması.",
+      "uyari": "Bu adıma özel güvenlik uyarısı."
+    }
+  ],
+  "guvenlik_notlari": [
+    "Videonun kapsamadığı adımları ve güvenlik uyarılarını yazın."
+  ],
+  "kullanim_alanlari": [
+    "Katalogda doğrulanmış kullanım alanı."
+  ],
+  "sss": [
+    [
+      "Örnek soru?",
+      "Örnek yanıt."
+    ]
+  ],
+  "ilgili_videolar": [],
+  "onay_bekleyenler": [
+    "Teknik içerik iş güvenliği uzmanınca onaylanacak"
+  ],
+  "ic_notlar": "",
+  "teknik_onay": null
+}

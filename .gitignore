@@ -4,3 +4,7 @@ node_modules/
 .vercel/
 /test-out/
 tools/tmp/
+# onaysız videolar, taslak kayıtlar ve iç onay notları herkese açık depoya girmez; "video.py uret" yayındakileri /video/ altına kopyalar
+content/video/medya/
+content/video/taslaklar/
+__pycache__/

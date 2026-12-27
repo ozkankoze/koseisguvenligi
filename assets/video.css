@@ -1,0 +1,70 @@
+/* Video Merkezi: /videolar/, ürün sayfasındaki video bölümü ve ana sayfa bölümü. Yalnızca bu bölümlerde yüklenir. */
+.vp{position:relative;width:100%;background:#0d0e11;border-radius:10px;overflow:hidden}
+.vp video,.vp>img,.vp iframe{display:block;width:100%;height:100%;object-fit:contain;border:0}
+.vp-play{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:transparent;cursor:pointer;display:grid;place-items:center;color:#fff}
+.vp-play[hidden],.vp-err[hidden]{display:none}
+.vp-play svg{width:clamp(56px,9%,84px);height:auto;padding:clamp(14px,2%,20px);background:var(--red);border-radius:50%;box-shadow:0 8px 28px rgb(0 0 0/.45)}
+.vp-play:hover svg{background:var(--redh)}
+.vp-play:focus-visible{outline:3px solid #fff;outline-offset:-6px}
+.vp video:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+.vp-err{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;background:#15171b;color:#e6e7ea;font-size:15px;line-height:1.45;overflow:auto}
+.vp-err b{font-size:18px;color:#fff}.vp-err span{max-width:44ch}
+.vp-errb{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.vp-yt{position:absolute;left:12px;bottom:12px;background:rgb(13 14 17/.86);color:#fff;font-size:13px;padding:6px 10px;border-radius:6px}
+
+/* kartlar */
+.vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.vgrid[data-n="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+.vgrid[data-n="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vc{display:flex;flex-direction:column;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.vc[hidden]{display:none}
+.vc-i{position:relative;display:block;background:#15171b;aspect-ratio:16/9;overflow:hidden}
+.vc-i img{display:block;width:100%;height:100%;object-fit:cover}
+.vc-p{position:absolute;inset:0;display:grid;place-items:center;color:#fff}
+.vc-p svg{width:52px;height:52px;padding:13px;border-radius:50%;background:var(--red)}
+.vc:hover .vc-p svg{background:var(--redh)}
+.vc-s{position:absolute;right:10px;bottom:10px;background:rgb(13 14 17/.88);color:#fff;font:600 13px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:6px 8px;border-radius:5px}
+.vc-b{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:18px;flex:1}
+.vc-b p{margin:0;color:var(--mut);font-size:15px;line-height:1.5}
+.vc-b .vc-m{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px}.vc-m b{color:var(--redt)}
+.vc-b h3{font-size:19px;line-height:1.3;margin:0}.vc-b h3 a{color:inherit;text-decoration:none}.vc-b h3 a:hover{color:var(--redt)}
+.vc-b .btn{margin-top:auto}
+@media(min-width:761px){.vgrid[data-n="1"]{grid-template-columns:minmax(0,1fr)}.vgrid[data-n="1"] .vc{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.vgrid[data-n="1"] .vc[hidden]{display:none}.vgrid[data-n="1"] .vc-b{justify-content:center;padding:clamp(20px,3vw,40px)}.vgrid[data-n="1"] .vc-b h3{font-size:clamp(22px,2.2vw,30px)}.vgrid[data-n="1"] .vc-b p{font-size:16px}.vgrid[data-n="1"] .vc-b .btn{margin-top:8px}}
+@media(max-width:1100px){.vgrid,.vgrid[data-n="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.vgrid,.vgrid[data-n="2"],.vgrid[data-n="4"]{grid-template-columns:minmax(0,1fr)}}
+
+/* koyu sayfa başlığı ve oynatıcı */
+.vhead{background:#15171b;color:#fff;padding:24px max(5vw,16px) clamp(24px,3vw,40px)}
+.vhead .wrap{max-width:1080px}.vhub .wrap{max-width:1240px}
+.vhead .crumb,.vhead .crumb a,.vhead .crumb span{color:#c3c6cd}
+.vhead h1{font-size:clamp(26px,3.4vw,42px);margin:14px 0 18px;color:#fff}
+.vhub{padding-block:clamp(28px,4vw,56px)}.vhub p{color:#ccd0d6;font-size:17px;max-width:62ch;margin:0}
+.vmeta{list-style:none;display:flex;flex-wrap:wrap;gap:8px 26px;padding:0;margin:16px 0 0;font-size:15px;color:#e6e7ea}
+.vmeta b{color:#a9adb6;font-weight:500;margin-right:4px}.vmeta .lnk{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.vtem{margin:14px 0 0;font-size:15px;line-height:1.5;color:#e6e7ea;border-left:3px solid var(--red);padding-left:12px;max-width:80ch}
+.vtaslak{margin:14px 0 0;background:#fff3cd;color:#4d3a00;border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.5}
+.frow+.vchips{margin:16px 0 24px}
+
+/* anlatım */
+.vsteps{list-style:none;counter-reset:a;padding:0!important}
+.vsteps>li{counter-increment:a;position:relative;padding:0 0 18px 52px}
+.vsteps>li::before{content:counter(a);position:absolute;left:0;top:0;width:34px;height:34px;display:grid;place-items:center;background:var(--red);color:#fff;font-weight:700;border-radius:6px}
+.vsteps>li>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:34px}
+.vsteps h3{font-size:18px;margin:0;order:-1}.vsteps p{margin:6px 0 0}
+.vt{border:1px solid var(--line);background:var(--alt);color:var(--ink);border-radius:6px;font:600 14px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:8px 10px}
+button.vt{cursor:pointer}button.vt:hover{border-color:var(--ink)}
+.vwarn{background:var(--redbg);border-left:4px solid var(--red);border-radius:0 8px 8px 0;padding:12px 14px}
+.vsafe li{margin-bottom:8px}
+.vside{position:sticky;top:96px;display:grid;gap:18px}
+.vbuy{border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:10px;background:#fff}
+.vbuy img{display:block;width:100%;height:auto;max-height:200px;object-fit:contain}
+.vbuy .add{min-height:48px;margin:0;width:100%}
+.vtoc{display:grid;gap:8px;font-size:15px;background:var(--alt);border:1px solid var(--line);border-radius:12px;padding:18px}
+.vtoc a{text-decoration:none;color:var(--ink)}.vtoc a:hover{color:var(--redt)}
+@media(max-width:900px){.vside{position:static}}
+
+/* ürün sayfası */
+#urun-videosu{border-top:1px solid var(--line)}
+.vurun{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(20px,4vw,48px);align-items:center}
+.vurun-t{display:grid;gap:12px;justify-items:start}.vurun-t p{margin:0}
+@media(max-width:900px){.vurun{grid-template-columns:minmax(0,1fr)}}
