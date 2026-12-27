@@ -4,7 +4,7 @@ const bas=Math.max(0,parseFloat(new URLSearchParams(location.search).get('t'))||
 document.querySelectorAll('[data-vp]').forEach(k=>{
  const v=k.querySelector('video'),b=k.querySelector('.vp-play'),h=k.querySelector('.vp-err');
  if(b)b.hidden=false;
- if(!v){if(b)b.addEventListener('click',()=>{const f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(k.dataset.yt)+'?autoplay=1&rel=0';f.title=k.dataset.ad;f.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';f.allowFullscreen=true;k.replaceChildren(f);f.focus()});return}
+ if(!v){if(b)b.addEventListener('click',()=>{const f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(k.dataset.yt)+'?autoplay=1&rel=0';f.title=k.dataset.ad;f.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';k.replaceChildren(f);f.focus()});return}
  if(v.dataset.poster){const y=()=>{v.poster=v.dataset.poster};
   if('IntersectionObserver'in window){const o=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){y();o.disconnect()}},{rootMargin:'300px'});o.observe(k)}else y()}
  let ilk=bas;v.controls=false; /* kapak okunaklı kalsın; oynatınca yerleşik kontroller gelir */
