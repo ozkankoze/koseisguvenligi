@@ -49,6 +49,7 @@
 - [Araçları kendi sitenize ekleyin (gömme kodu)](https://www.koseisguvenligi.com/ucretsiz-araclar/sitenize-ekleyin/)
 
 ## Blog
+- [ISO 14118 nedir? Beklenmedik çalışmanın önlenmesi ve LOTO](https://www.koseisguvenligi.com/blog/iso-14118-beklenmedik-calismanin-onlenmesi/)
 - [Robot hücrelerinde LOTO ve güvenli giriş](https://www.koseisguvenligi.com/blog/robot-hucrelerinde-loto/)
 - [Küçük işletme için LOTO başlangıç seti: ne gerekir?](https://www.koseisguvenligi.com/blog/kucuk-isletme-loto-baslangic-seti/)
 - [Bakımda LOTO süresini kısaltmanın 8 pratik yolu](https://www.koseisguvenligi.com/blog/loto-suresini-kisaltmak/)
